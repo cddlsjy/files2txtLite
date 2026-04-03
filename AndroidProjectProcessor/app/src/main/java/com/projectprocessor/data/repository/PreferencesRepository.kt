@@ -29,6 +29,8 @@ class PreferencesRepository(private val context: Context) {
         val USE_OCR = booleanPreferencesKey("use_ocr")
         val CUSTOM_EXTS = stringPreferencesKey("custom_exts")
         val AUTO_PROCESS = booleanPreferencesKey("auto_process")
+        val AUTO_OPEN_OUTPUT_DIR = booleanPreferencesKey("auto_open_output_dir")
+        val AUTO_OPEN_TEXT_FILE = booleanPreferencesKey("auto_open_text_file")
     }
 
     val configFlow: Flow<ProcessConfig> = context.dataStore.data
@@ -49,14 +51,21 @@ class PreferencesRepository(private val context: Context) {
                 splitMb = preferences[PreferencesKeys.SPLIT_MB] ?: 10,
                 processCode = preferences[PreferencesKeys.PROCESS_CODE] ?: true,
                 processXml = preferences[PreferencesKeys.PROCESS_XML] ?: false,
-                xmlMode = XmlMode.valueOf(
-                    preferences[PreferencesKeys.XML_MODE] ?: XmlMode.DEFAULT.name
-                ),
+                xmlMode = try {
+                    XmlMode.valueOf(
+                        preferences[PreferencesKeys.XML_MODE] ?: XmlMode.DEFAULT.name
+                    )
+                } catch (e: IllegalArgumentException) {
+                    // 处理不存在的枚举值（如已删除的LAYOUT模式）
+                    XmlMode.DEFAULT
+                },
                 processPdf = preferences[PreferencesKeys.PROCESS_PDF] ?: false,
                 processWord = preferences[PreferencesKeys.PROCESS_WORD] ?: false,
                 useOcr = preferences[PreferencesKeys.USE_OCR] ?: false,
                 customExts = preferences[PreferencesKeys.CUSTOM_EXTS] ?: "",
-                autoProcess = preferences[PreferencesKeys.AUTO_PROCESS] ?: true
+                autoProcess = preferences[PreferencesKeys.AUTO_PROCESS] ?: true,
+                autoOpenOutputDir = preferences[PreferencesKeys.AUTO_OPEN_OUTPUT_DIR] ?: false,
+                autoOpenTextFile = preferences[PreferencesKeys.AUTO_OPEN_TEXT_FILE] ?: false
             )
         }
 
@@ -74,6 +83,8 @@ class PreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.USE_OCR] = config.useOcr
             preferences[PreferencesKeys.CUSTOM_EXTS] = config.customExts
             preferences[PreferencesKeys.AUTO_PROCESS] = config.autoProcess
+            preferences[PreferencesKeys.AUTO_OPEN_OUTPUT_DIR] = config.autoOpenOutputDir
+            preferences[PreferencesKeys.AUTO_OPEN_TEXT_FILE] = config.autoOpenTextFile
         }
     }
 }

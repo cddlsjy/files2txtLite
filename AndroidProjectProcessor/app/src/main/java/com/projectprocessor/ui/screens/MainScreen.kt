@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -105,7 +106,13 @@ fun MainScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("文件处理器") },
+                title = {
+                    Text(
+                        text = "文件处理器",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface
@@ -180,40 +187,28 @@ fun MainScreen(
                             onCheckedChange = { viewModel.updateProcessCode(it) }
                         )
 
-                        // 高级选项折叠
-                        TextButton(
-                            onClick = { showAdvanced = !showAdvanced },
-                            modifier = Modifier.padding(top = 4.dp)
+
+                        // XML 文件 + 模式选择
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (showAdvanced) "收起高级选项" else "更多文件类型")
-                            Icon(if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
-                        }
-
-                        AnimatedVisibility(visible = showAdvanced) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                // XML 文件 + 模式选择
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = config.processXml,
-                                        onCheckedChange = { viewModel.updateProcessXml(it) }
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("XML 文件")
-                                    if (config.processXml) {
-                                        Spacer(Modifier.width(8.dp))
-                                        XmlModeSelector(
-                                            selectedMode = config.xmlMode,
-                                            onModeSelected = { viewModel.updateXmlMode(it) }
-                                        )
-                                    }
-                                }
-
-                                // PDF / Word / OCR 已移除，此处省略
-                                // 如需保留可取消注释，但体积会增大
+                            Checkbox(
+                                checked = config.processXml,
+                                onCheckedChange = { viewModel.updateProcessXml(it) }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("XML")
+                            if (config.processXml) {
+                                Spacer(Modifier.width(8.dp))
+                                XmlModeSelector(
+                                    selectedMode = config.xmlMode,
+                                    onModeSelected = { viewModel.updateXmlMode(it) }
+                                )
                             }
                         }
+
+                        // PDF / Word / OCR 已移除，此处省略
+                        // 如需保留可取消注释，但体积会增大
 
                         Spacer(Modifier.height(12.dp))
 
@@ -221,7 +216,7 @@ fun MainScreen(
                         OutlinedTextField(
                             value = config.customExts,
                             onValueChange = { viewModel.updateCustomExts(it) },
-                            label = { Text("自定义扩展名 (逗号分隔)") },
+                            label = { Text("自定义") },
                             placeholder = { Text("例如: .yml, .toml") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
@@ -239,7 +234,7 @@ fun MainScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text("单个文件大小")
+                            Text("文件大小")
                             OutlinedTextField(
                                 value = config.splitMb.toString(),
                                 onValueChange = { newValue ->
@@ -351,6 +346,10 @@ fun MainScreen(
         SettingsDialog(
             autoProcess = config.autoProcess,
             onAutoProcessChange = { viewModel.updateAutoProcess(it) },
+            autoOpenOutputDir = config.autoOpenOutputDir,
+            onAutoOpenOutputDirChange = { viewModel.updateAutoOpenOutputDir(it) },
+            autoOpenTextFile = config.autoOpenTextFile,
+            onAutoOpenTextFileChange = { viewModel.updateAutoOpenTextFile(it) },
             onReset = { viewModel.resetState() },
             onDismiss = { viewModel.dismissSettingsDialog() }
         )
@@ -361,6 +360,10 @@ fun MainScreen(
 private fun SettingsDialog(
     autoProcess: Boolean,
     onAutoProcessChange: (Boolean) -> Unit,
+    autoOpenOutputDir: Boolean,
+    onAutoOpenOutputDirChange: (Boolean) -> Unit,
+    autoOpenTextFile: Boolean,
+    onAutoOpenTextFileChange: (Boolean) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -377,7 +380,26 @@ private fun SettingsDialog(
                     Spacer(Modifier.width(8.dp))
                     Text("自动")
                 }
-                Spacer(Modifier.height(8.dp))
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = autoOpenOutputDir,
+                        onCheckedChange = onAutoOpenOutputDirChange
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("自动打开输出目录")
+                }
+                
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = autoOpenTextFile,
+                        onCheckedChange = onAutoOpenTextFileChange
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("自动打开文本文件")
+                }
+                
+                Spacer(Modifier.height(16.dp))
                 TextButton(onClick = { onReset(); onDismiss() }) {
                     Text("重置所有配置")
                 }

@@ -6,19 +6,17 @@ package com.projectprocessor.data.model
 object FileExtensions {
     val CODE_EXTENSIONS = setOf(
         ".java", ".kt", ".kts", ".ets", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx",
-        ".py", ".js", ".ts", ".go", ".rs", ".swift", ".rb", ".php", ".sql"
+        ".py", ".js", ".ts", ".go", ".rs", ".swift", ".rb", ".php", ".sql", ".dart"
     )
     val XML_EXTENSIONS = setOf(".xml")
-    val PDF_EXTENSIONS = setOf(".pdf")
-    val WORD_EXTENSIONS = setOf(".doc", ".docx")
+    // PDF/WORD 已移除
 }
 
 /**
  * XML 处理模式
  */
 enum class XmlMode(val displayName: String, val description: String) {
-    DEFAULT("默认", "仅 activity_main.xml + AndroidManifest.xml"),
-    LAYOUT("Layout", "res/layout/ 下全部 XML + 默认文件"),
+    DEFAULT("智能", "AndroidManifest.xml + res/layout, res/navigation, res/xml 下的 XML"),
     ALL("全部", "项目中所有 .xml 文件")
 }
 
@@ -39,13 +37,15 @@ data class ProcessConfig(
     val outputDir: String = "",
     val splitMb: Int = 10,
     val processCode: Boolean = true,
-    val processXml: Boolean = false,
+    val processXml: Boolean = true,  // 默认选中XML
     val xmlMode: XmlMode = XmlMode.DEFAULT,
     val processPdf: Boolean = false,
     val processWord: Boolean = false,
     val useOcr: Boolean = false,
     val customExts: String = "",
-    val autoProcess: Boolean = true
+    val autoProcess: Boolean = true,
+    val autoOpenOutputDir: Boolean = false,  // 自动打开输出目录
+    val autoOpenTextFile: Boolean = false    // 自动打开文本文件
 )
 
 /**

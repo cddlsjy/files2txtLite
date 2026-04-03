@@ -261,11 +261,12 @@ class FileProcessor(private val context: Context) {
     private fun shouldIncludeXml(path: String, mode: XmlMode): Boolean {
         val pathLower = path.lowercase()
         return when (mode) {
-            XmlMode.DEFAULT -> pathLower.endsWith("androidmanifest.xml") ||
-                    pathLower.endsWith("activity_main.xml")
-            XmlMode.LAYOUT -> pathLower.endsWith("androidmanifest.xml") ||
-                    pathLower.endsWith("activity_main.xml") ||
-                    pathLower.contains("/res/layout/") || pathLower.contains("\\res\\layout\\")
+            XmlMode.DEFAULT -> {
+                pathLower.endsWith("androidmanifest.xml") ||
+                pathLower.contains("/res/layout/") ||
+                pathLower.contains("/res/navigation/") ||
+                pathLower.contains("/res/xml/")
+            }
             XmlMode.ALL -> true
         }
     }

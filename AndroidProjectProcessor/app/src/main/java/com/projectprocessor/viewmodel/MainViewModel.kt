@@ -66,14 +66,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _inputUri.value = uri
         if (uri != null) {
             _config.update { it.copy(inputPath = uri.toString()) }
-            // 自动设置默认输出目录（如果用户尚未手动选择）
-            if (_outputDirUri.value == null) {
-                val parentUri = if (isDirectory) uri else DocumentFile.fromSingleUri(getApplication(), uri)?.parentFile?.uri
-                if (parentUri != null) {
-                    _outputDirUri.value = parentUri
-                    _config.update { it.copy(outputDir = parentUri.toString()) }
-                    saveConfig()
-                }
+            // 同步更新输出目录为输入目录
+            val parentUri = if (isDirectory) uri else DocumentFile.fromSingleUri(getApplication(), uri)?.parentFile?.uri
+            if (parentUri != null) {
+                _outputDirUri.value = parentUri
+                _config.update { it.copy(outputDir = parentUri.toString()) }
             }
             if (_config.value.autoProcess && _outputDirUri.value != null) {
                 startProcess()
@@ -135,6 +132,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveConfig()
     }
 
+    fun updateAutoOpenOutputDir(enabled: Boolean) {
+        _config.update { it.copy(autoOpenOutputDir = enabled) }
+        saveConfig()
+    }
+
+    fun updateAutoOpenTextFile(enabled: Boolean) {
+        _config.update { it.copy(autoOpenTextFile = enabled) }
+        saveConfig()
+    }
+
     // Processing
     fun startProcess() {
         if (_processState.value == ProcessState.Processing) return
@@ -190,6 +197,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 stats = ProcessStats()
                             )
                             addLog("处理成功完成！", LogType.SUCCESS)
+                            
+                            // 自动打开输出目录
+                            if (_config.value.autoOpenOutputDir && output != null) {
+                                try {
+                                    val intent = Intent(Intent.ACTION_VIEW)
+                                    intent.setDataAndType(output, "resource/folder")
+                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    getApplication<Application>().startActivity(intent)
+                                    addLog("已打开输出目录", LogType.INFO)
+                                } catch (e: Exception) {
+                                    addLog("无法打开输出目录: ${e.message}", LogType.WARNING)
+                                }
+                            }
+                            
+                            // 自动打开文本文件
+                            if (_config.value.autoOpenTextFile) {
+                                try {
+                                    val outputFile = DocumentFile.fromTreeUri(getApplication(), output)?.findFile(outputPath.substringAfterLast('/'))
+                                    if (outputFile != null) {
+                                        val intent = Intent(Intent.ACTION_VIEW)
+                                        intent.setDataAndType(outputFile.uri, "text/plain")
+                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        getApplication<Application>().startActivity(intent)
+                                        addLog("已打开文本文件", LogType.INFO)
+                                    }
+                                } catch (e: Exception) {
+                                    addLog("无法打开文本文件: ${e.message}", LogType.WARNING)
+                                }
+                            }
                         },
                         onFailure = { error ->
                             _processState.value = ProcessState.Error(error.message ?: "未知错误")
