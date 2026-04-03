@@ -54,7 +54,6 @@ MERGED from [androidx.arch.core:core-runtime:2.2.0] D:\dev2026\Gradle_Home\cache
 MERGED from [androidx.profileinstaller:profileinstaller:1.3.0] D:\dev2026\Gradle_Home\caches\8.9\transforms\3ca71429e3f3aa72af7246133e8c86c5\transformed\jetified-profileinstaller-1.3.0\AndroidManifest.xml:17:1-55:12
 MERGED from [androidx.startup:startup-runtime:1.1.1] D:\dev2026\Gradle_Home\caches\8.9\transforms\7fc752608727ed8cffa3fea421f88fdd\transformed\jetified-startup-runtime-1.1.1\AndroidManifest.xml:17:1-33:12
 MERGED from [androidx.tracing:tracing:1.0.0] D:\dev2026\Gradle_Home\caches\8.9\transforms\d0b5dc68d3f00b1aa49e74cc6171ad41\transformed\jetified-tracing-1.0.0\AndroidManifest.xml:17:1-24:12
-MERGED from [com.tom-roush:pdfbox-android:2.0.27.0] D:\dev2026\Gradle_Home\caches\8.9\transforms\23380680a73ac4c4f3afbffba9ca5f80\transformed\jetified-pdfbox-android-2.0.27.0\AndroidManifest.xml:2:1-9:12
 	package
 		INJECTED from F:\dev2026\files2txt-minmax\AndroidProjectProcessor\app\src\main\AndroidManifest.xml
 	android:versionName
@@ -232,8 +231,6 @@ MERGED from [androidx.startup:startup-runtime:1.1.1] D:\dev2026\Gradle_Home\cach
 MERGED from [androidx.startup:startup-runtime:1.1.1] D:\dev2026\Gradle_Home\caches\8.9\transforms\7fc752608727ed8cffa3fea421f88fdd\transformed\jetified-startup-runtime-1.1.1\AndroidManifest.xml:21:5-23:41
 MERGED from [androidx.tracing:tracing:1.0.0] D:\dev2026\Gradle_Home\caches\8.9\transforms\d0b5dc68d3f00b1aa49e74cc6171ad41\transformed\jetified-tracing-1.0.0\AndroidManifest.xml:20:5-22:41
 MERGED from [androidx.tracing:tracing:1.0.0] D:\dev2026\Gradle_Home\caches\8.9\transforms\d0b5dc68d3f00b1aa49e74cc6171ad41\transformed\jetified-tracing-1.0.0\AndroidManifest.xml:20:5-22:41
-MERGED from [com.tom-roush:pdfbox-android:2.0.27.0] D:\dev2026\Gradle_Home\caches\8.9\transforms\23380680a73ac4c4f3afbffba9ca5f80\transformed\jetified-pdfbox-android-2.0.27.0\AndroidManifest.xml:5:5-7:41
-MERGED from [com.tom-roush:pdfbox-android:2.0.27.0] D:\dev2026\Gradle_Home\caches\8.9\transforms\23380680a73ac4c4f3afbffba9ca5f80\transformed\jetified-pdfbox-android-2.0.27.0\AndroidManifest.xml:5:5-7:41
 	android:targetSdkVersion
 		INJECTED from F:\dev2026\files2txt-minmax\AndroidProjectProcessor\app\src\main\AndroidManifest.xml
 	android:minSdkVersion

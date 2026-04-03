@@ -15,88 +15,12 @@ import java.util.zip.ZipInputStream
  */
 class FileProcessor(private val context: Context) {
 
-    companion object {
-        private const val BUFFER_SIZE = 8192
-    }
-
     interface ProgressCallback {
         fun onLog(message: String, type: LogType = LogType.INFO)
         fun onProgress(current: Int, total: Int)
         fun isCancelled(): Boolean
     }
 
-    /**
-     * 分卷文件写入器 - 完整移植自 Python 版本
-     */
-    inner class SplitFileWriter(
-        private val outputDirUri: Uri,
-        private val baseName: String,
-        private val maxBytes: Long
-    ) {
-        private var part = 1
-        private var currentFile: BufferedWriter? = null
-        private var currentSize = 0L
-        private var outputPaths = mutableListOf<String>()
-
-        fun openNewFile(): Uri {
-            currentFile?.close()
-            val fileName = if (part == 1) "${baseName}-AI.txt" else "${baseName}-AI_part${part}.txt"
-
-            // Check if file exists and get unique name (防重名)
-            val uniqueUri = getUniqueFileUri(outputDirUri, fileName)
-            outputPaths.add(uniqueUri.second)
-
-            val outputStream = context.contentResolver.openOutputStream(uniqueUri.first, "wt")
-                ?: throw IOException("无法创建输出文件")
-            currentFile = BufferedWriter(OutputStreamWriter(outputStream, Charsets.UTF_8), BUFFER_SIZE)
-            currentSize = 0
-            return uniqueUri.first
-        }
-
-        private fun getUniqueFileUri(dirUri: Uri, fileName: String): Pair<Uri, String> {
-            var currentName = fileName
-            var currentUri = Uri.withAppendedPath(dirUri, currentName)
-            var counter = 1
-
-            // Check if file exists by trying to open it
-            while (context.contentResolver.openInputStream(currentUri)?.use { true } == true) {
-                val dotIndex = fileName.lastIndexOf('.')
-                val base = if (dotIndex > 0) fileName.substring(0, dotIndex) else fileName
-                val ext = if (dotIndex > 0) fileName.substring(dotIndex) else ""
-                currentName = "${base}_${String.format("%02d", counter)}${ext}"
-                currentUri = Uri.withAppendedPath(dirUri, currentName)
-                counter++
-            }
-
-            return currentUri to currentName
-        }
-
-        private fun checkRotate(additionalBytes: Long) {
-            if (currentSize + additionalBytes > maxBytes && maxBytes > 0) {
-                part++
-                openNewFile()
-            }
-        }
-
-        fun write(data: String) {
-            val bytes = data.toByteArray(Charsets.UTF_8)
-            checkRotate(bytes.size.toLong())
-            currentFile?.write(data)
-            currentFile?.flush()
-            currentSize += bytes.size
-        }
-
-        fun getOutputPaths(): List<String> = outputPaths.toList()
-
-        fun close() {
-            currentFile?.close()
-            currentFile = null
-        }
-    }
-
-    /**
-     * 处理输入文件或目录
-     */
     suspend fun process(
         config: ProcessConfig,
         inputUri: Uri,
@@ -104,52 +28,66 @@ class FileProcessor(private val context: Context) {
         callback: ProgressCallback
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-
-
             callback.onLog("开始处理...")
 
-            // ZIP 内容缓存 - 解决 O(N²) 问题
-            val zipContentCache = mutableMapOf<String, ByteArray>()
-
-            // 解析输入
-            val filePaths = mutableListOf<String>()
             val isZip = config.inputType == InputType.ZIP
+            val fileEntries = mutableListOf<Pair<String, ByteArray?>>()
 
             if (isZip) {
-                // 从 ZIP 读取并缓存内容
-                zipContentCache.putAll(readZipWithCache(inputUri, callback))
-                filePaths.addAll(zipContentCache.keys)
+                // 读取 ZIP 并缓存内容
+                val inputStream = context.contentResolver.openInputStream(inputUri)
+                    ?: return@withContext Result.failure(Exception("无法打开输入文件"))
+                ZipInputStream(BufferedInputStream(inputStream)).use { zipStream ->
+                    var entry = zipStream.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            val content = zipStream.readBytes()
+                            fileEntries.add(entry.name to content)
+                        }
+                        entry = zipStream.nextEntry
+                    }
+                }
+                inputStream.close()
             } else {
-                // 从文件夹读取
-                filePaths.addAll(readFolder(inputUri, callback))
+                // 文件夹模式：遍历 DocumentFile
+                val root = DocumentFile.fromTreeUri(context, inputUri)
+                    ?: return@withContext Result.failure(Exception("无效的文件夹 URI"))
+                fun walk(dir: DocumentFile, basePath: String = "") {
+                    dir.listFiles().forEach { file ->
+                        if (file.isDirectory) {
+                            walk(file, if (basePath.isEmpty()) file.name!! else "$basePath/${file.name}")
+                        } else {
+                            val path = if (basePath.isEmpty()) file.name!! else "$basePath/${file.name}"
+                            fileEntries.add(path to null) // 内容稍后按需读取
+                        }
+                    }
+                }
+                walk(root)
             }
 
-            if (filePaths.isEmpty()) {
+            if (fileEntries.isEmpty()) {
                 callback.onLog("输入为空", LogType.WARNING)
                 return@withContext Result.failure(Exception("输入为空"))
             }
 
-            // 分类文件
+            // 分类
             val customExts = parseCustomExtensions(config.customExts)
-            val codeFiles = mutableListOf<String>()
-            val xmlFiles = mutableListOf<String>()
-            val pdfFiles = mutableListOf<String>()
-            val wordFiles = mutableListOf<String>()
-            val customFiles = mutableListOf<String>()
+            val codeFiles = mutableListOf<Pair<String, ByteArray?>>()
+            val xmlFiles = mutableListOf<Pair<String, ByteArray?>>()
+            val customFiles = mutableListOf<Pair<String, ByteArray?>>()
 
-            for (path in filePaths) {
+            for ((path, content) in fileEntries) {
                 val ext = getExtension(path).lowercase()
                 when {
-                    config.processCode && ext in FileExtensions.CODE_EXTENSIONS -> codeFiles.add(path)
-                    config.processXml && ext in FileExtensions.XML_EXTENSIONS ->
-                        if (shouldIncludeXml(path, config.xmlMode)) xmlFiles.add(path)
-                    config.processPdf && ext in FileExtensions.PDF_EXTENSIONS -> pdfFiles.add(path)
-                    config.processWord && ext in FileExtensions.WORD_EXTENSIONS -> wordFiles.add(path)
-                    customExts.contains(ext) -> customFiles.add(path)
+                    config.processCode && ext in FileExtensions.CODE_EXTENSIONS -> codeFiles.add(path to content)
+                    config.processXml && ext == ".xml" -> {
+                        if (shouldIncludeXml(path, config.xmlMode)) xmlFiles.add(path to content)
+                    }
+                    customExts.contains(ext) -> customFiles.add(path to content)
                 }
             }
 
-            val allFiles = codeFiles + xmlFiles + pdfFiles + wordFiles + customFiles
+            val allFiles = codeFiles + xmlFiles + customFiles
             if (allFiles.isEmpty()) {
                 callback.onLog("没有符合条件的文件", LogType.WARNING)
                 return@withContext Result.failure(Exception("没有符合条件的文件"))
@@ -158,75 +96,37 @@ class FileProcessor(private val context: Context) {
             val stats = ProcessStats(
                 codeCount = codeFiles.size,
                 xmlCount = xmlFiles.size,
-                pdfCount = pdfFiles.size,
-                wordCount = wordFiles.size,
                 customCount = customFiles.size
             )
-            callback.onLog("扫描完成: 代码${stats.codeCount}个, XML${stats.xmlCount}个, PDF${stats.pdfCount}个, Word${stats.wordCount}个, 自定义${stats.customCount}个")
+            callback.onLog("扫描完成: 代码${stats.codeCount}个, XML${stats.xmlCount}个, 自定义${stats.customCount}个")
 
             // 生成目录树
-            val treeStr = generateTreeStructure(filePaths)
+            val treeStr = buildTree(fileEntries.map { it.first })
 
-            // 生成输出文件名
+            // 输出文件
+            val outputDir = DocumentFile.fromTreeUri(context, outputDirUri)
+                ?: return@withContext Result.failure(Exception("输出目录无效"))
             val baseName = getBaseName(inputUri)
-            val maxBytes = config.splitMb * 1024 * 1024L
+            val outputFile = outputDir.createFile("text/plain", "${baseName}-AI.txt")
+                ?: return@withContext Result.failure(Exception("无法创建输出文件"))
 
-            // 创建分卷写入器
-            val writer = SplitFileWriter(outputDirUri, baseName, maxBytes)
-            writer.openNewFile()
+            val writer = SplitFileWriter(context.contentResolver, outputFile.uri, config.splitMb * 1024L * 1024L)
 
             // 写入目录树
             writer.write("=" .repeat(80) + "\n")
             writer.write("项目目录树\n")
-            writer.write("=" . repeat(80) + "\n\n")
+            writer.write("=" .repeat(80) + "\n\n")
             writer.write(treeStr)
             writer.write("\n\n")
 
-            // 写入代码文件
-            if (codeFiles.isNotEmpty()) {
-                writeSection(writer, "代码文件内容", codeFiles, zipContentCache, isZip, inputUri, callback) { path ->
-                    zipContentCache[path]?.toString(Charsets.UTF_8) ?: String(readFileFromZip(path, inputUri) ?: return@writeSection "[无法读取]")
-                }
-            }
-
-            // 写入 XML 文件
-            if (xmlFiles.isNotEmpty()) {
-                writeSection(writer, "XML文件内容", xmlFiles, zipContentCache, isZip, inputUri, callback) { path ->
-                    zipContentCache[path]?.toString(Charsets.UTF_8) ?: String(readFileFromZip(path, inputUri) ?: return@writeSection "[无法读取]")
-                }
-            }
-
-            // 写入 PDF 文件（禁用提示）
-            if (pdfFiles.isNotEmpty()) {
-                writeSection(writer, "PDF文件内容", pdfFiles, zipContentCache, isZip, inputUri, callback) {
-                    "[PDF 处理已禁用，请重新编译包含 PDF 支持的版本]"
-                }
-            }
-
-            // 写入 Word 文件（禁用提示）
-            if (wordFiles.isNotEmpty()) {
-                writeSection(writer, "Word文件内容", wordFiles, zipContentCache, isZip, inputUri, callback) {
-                    "[Word 处理已禁用，请重新编译包含 Word 支持的版本]"
-                }
-            }
-
-            // 写入自定义文件
-            if (customFiles.isNotEmpty()) {
-                writeSection(writer, "自定义文件内容", customFiles, zipContentCache, isZip, inputUri, callback) { path ->
-                    zipContentCache[path]?.toString(Charsets.UTF_8) ?: String(readFileFromZip(path, inputUri) ?: return@writeSection "[无法读取]")
-                }
-            }
+            // 写入各类型文件
+            writeSection(writer, "代码文件内容", codeFiles, isZip, inputUri, callback)
+            writeSection(writer, "XML文件内容", xmlFiles, isZip, inputUri, callback)
+            writeSection(writer, "自定义文件内容", customFiles, isZip, inputUri, callback)
 
             writer.close()
-
-            val outputPaths = writer.getOutputPaths()
-            val resultMsg = if (outputPaths.size > 1) {
-                "处理完成！输出文件: ${outputPaths.joinToString(", ")}"
-            } else {
-                "处理完成！输出文件: ${outputPaths.firstOrNull() ?: "未知"}"
-            }
-            callback.onLog(resultMsg, LogType.SUCCESS)
-            Result.success(outputPaths.joinToString("; "))
+            callback.onLog("处理完成！输出文件: ${outputFile.uri.lastPathSegment}", LogType.SUCCESS)
+            Result.success(outputFile.uri.toString())
         } catch (e: Exception) {
             callback.onLog("错误: ${e.message}", LogType.ERROR)
             e.printStackTrace()
@@ -291,24 +191,57 @@ class FileProcessor(private val context: Context) {
         return files
     }
 
-    /**
-     * 从 ZIP 读取单个文件
-     */
-    private fun readFileFromZip(path: String, zipUri: Uri): ByteArray? {
-        val inputStream = context.contentResolver.openInputStream(zipUri) ?: return null
-        return ZipInputStream(BufferedInputStream(inputStream)).use { zipStream ->
-            var entry = zipStream.nextEntry
-            while (entry != null) {
-                if (entry.name == path) {
-                    return@use zipStream.readBytes()
-                }
-                entry = zipStream.nextEntry
+    private suspend fun writeSection(
+        writer: SplitFileWriter,
+        title: String,
+        files: List<Pair<String, ByteArray?>>,
+        isZip: Boolean,
+        inputUri: Uri,
+        callback: ProgressCallback
+    ) {
+        if (files.isEmpty()) return
+        writer.write("=" . repeat(80) + "\n")
+        writer.write("$title\n")
+        writer.write("=" . repeat(80) + "\n\n")
+        for (i in files.indices) {
+            val (path, cachedContent) = files[i]
+            if (callback.isCancelled()) break
+            callback.onProgress(i + 1, files.size)
+            callback.onLog("处理: $path")
+            val ext = getExtension(path)
+            val lang = if (ext.isNotEmpty()) ext.substring(1) else "text"
+            writer.write("## 文件: $path\n")
+            writer.write("```$lang\n")
+            val content = if (isZip && cachedContent != null) {
+                String(cachedContent, Charsets.UTF_8)
+            } else if (!isZip) {
+                // 文件夹模式，实时读取
+                readFileFromDocument(inputUri, path)
+            } else {
+                "[无法读取]"
             }
-            null
+            writer.write(content)
+            if (!content.endsWith("\n")) writer.write("\n")
+            writer.write("```\n\n")
         }
     }
 
-
+    private fun readFileFromDocument(rootUri: Uri, relativePath: String): String {
+        val root = DocumentFile.fromTreeUri(context, rootUri) ?: return "[无法打开目录]"
+        val parts = relativePath.split("/")
+        var current = root
+        for (part in parts.dropLast(1)) {
+            current = current.findFile(part) ?: return "[路径不存在: $part]"
+        }
+        val file = current.findFile(parts.last()) ?: return "[文件不存在]"
+        return try {
+            context.contentResolver.openInputStream(file.uri)!!.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } catch (e: Exception) {
+            context.contentResolver.openInputStream(file.uri)!!.bufferedReader(Charsets.ISO_8859_1).use { it.readText() }
+        } catch (e: Exception) {
+            "[读取错误: ${e.message}]"
+        }
+    }
 
     private fun parseCustomExtensions(customExts: String): Set<String> {
         if (customExts.isBlank()) return emptySet()
@@ -337,108 +270,31 @@ class FileProcessor(private val context: Context) {
         }
     }
 
-    private fun generateTreeStructure(filePaths: List<String>): String {
-        if (filePaths.isEmpty()) return "(empty)"
-
-        // 使用安全的树结构构建
-        val tree = mutableMapOf<String, MutableList<String>>()
-        for (path in filePaths) {
+    private fun buildTree(paths: List<String>): String {
+        if (paths.isEmpty()) return "(empty)"
+        val root = mutableMapOf<String, Any>()
+        for (path in paths) {
             val parts = path.split("/", "\\")
-            var currentPath = ""
-            for ((i, part) in parts.withIndex()) {
-                if (i < parts.size - 1) {
-                    if (currentPath.isEmpty()) {
-                        currentPath = part
-                    } else {
-                        currentPath += "/$part"
-                    }
-                    tree.getOrPut(currentPath) { mutableListOf() }
-                }
+            var node = root
+            for (part in parts) {
+                node = node.getOrPut(part) { mutableMapOf<String, Any>() } as MutableMap<String, Any>
             }
         }
-
         val lines = mutableListOf<String>()
-        val sortedPaths = filePaths.sorted()
-
-        fun walk(paths: List<String>, prefix: String = "", isLast: Boolean = true) {
-            if (paths.isEmpty()) return
-
-            // 按目录层级分组
-            val grouped = paths.groupBy { path ->
-                val firstSlash = path.indexOf('/')
-                val firstBackslash = path.indexOf('\\')
-                val sepIndex = if (firstSlash < 0) firstBackslash else if (firstBackslash < 0) firstSlash else minOf(firstSlash, firstBackslash)
-                if (sepIndex < 0) path else path.substring(0, sepIndex)
-            }
-
-            val sortedKeys = grouped.keys.sorted()
-            for ((index, key) in sortedKeys.withIndex()) {
-                val isLastItem = index == sortedKeys.size - 1
-                val childPrefix = if (isLastItem) "    " else "|   "
-                val linePrefix = if (isLast) "`-- " else "|-- "
-                lines.add("$prefix$linePrefix$key")
-
-                val children = grouped[key] ?: continue
-                val childPaths = children.mapNotNull { path ->
-                    val sepIndex = path.indexOf('/').let { if (it < 0) path.indexOf('\\') else it }
-                    if (sepIndex > 0) path.substring(sepIndex + 1) else null
-                }
-
-                if (childPaths.isNotEmpty()) {
-                    walk(childPaths.sorted(), prefix + childPrefix, isLastItem)
-                }
+        fun walk(node: Map<String, Any>, indent: String = "") {
+            node.keys.sorted().forEachIndexed { i, name ->
+                val isLast = i == node.size - 1
+                val prefix = if (isLast) "└── " else "├── "
+                lines.add("$indent$prefix$name")
+                (node[name] as? Map<String, Any>)?.let { walk(it, indent + if (isLast) "    " else "│   ") }
             }
         }
-
-        walk(sortedPaths, "", true)
+        walk(root)
         return lines.joinToString("\n")
     }
 
     private fun getBaseName(uri: Uri): String {
         val path = uri.lastPathSegment ?: "project"
-        return path
-            .substringAfterLast("/")
-            .substringBeforeLast(".")
-            .substringBeforeLast("_")
-            .ifEmpty { "project" }
-    }
-
-    private suspend fun writeSection(
-        writer: SplitFileWriter,
-        title: String,
-        files: List<String>,
-        zipCache: Map<String, ByteArray>,
-        isZip: Boolean,
-        inputUri: Uri,
-        callback: ProgressCallback,
-        reader: suspend (String) -> String
-    ) {
-        writer.write("=" .repeat(80) + "\n")
-        writer.write("$title\n")
-        writer.write("=" .repeat(80) + "\n\n")
-
-        for ((index, path) in files.withIndex()) {
-            if (callback.isCancelled()) break
-
-            callback.onProgress(index + 1, files.size)
-            callback.onLog("处理: $path")
-
-            val ext = getExtension(path).lowercase()
-            val lang = when {
-                ext == ".pdf" || ext == ".doc" || ext == ".docx" -> "text"
-                ext.isNotEmpty() && ext.startsWith(".") -> ext.substring(1)
-                else -> "text"
-            }
-
-            writer.write("## 文件: $path\n")
-            writer.write("```$lang\n")
-
-            val content = reader(path)
-            writer.write(content)
-            if (!content.endsWith("\n")) {
-                writer.write("\n")
-            }
-            writer.write("```\n\n")
-        }
+        return path.substringAfterLast("/").substringBeforeLast(".").ifEmpty { "project" }
     }
 }

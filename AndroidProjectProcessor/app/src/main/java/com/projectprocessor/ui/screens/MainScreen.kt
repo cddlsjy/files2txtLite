@@ -3,6 +3,9 @@ package com.projectprocessor.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,8 +15,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.projectprocessor.data.model.*
 import com.projectprocessor.ui.components.*
@@ -31,315 +37,358 @@ fun MainScreen(
     val processState by viewModel.processState.collectAsState()
     val logs by viewModel.logs.collectAsState()
     val progress by viewModel.progress.collectAsState()
+    val showSettings by viewModel.showSettings.collectAsState()
 
     val context = LocalContext.current
-
-    // File picker for input
-    val inputPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let {
-            // 持久化权限
-            context.contentResolver.takePersistableUriPermission(
-                it,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-            viewModel.updateInputUri(it)
-        }
-    }
-
-    // Folder picker for output
-    val outputPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri: Uri? ->
-        uri?.let {
-            // 持久化权限
-            context.contentResolver.takePersistableUriPermission(
-                it,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
-            viewModel.updateOutputDirUri(it)
-        }
-    }
+    var logExpanded by remember { mutableStateOf(false) }
+    var showAdvanced by remember { mutableStateOf(false) }
 
     val isProcessing = processState is ProcessState.Processing
-    val isSuccess = processState is ProcessState.Success
+
+    // 自动展开日志当处理开始
+    LaunchedEffect(processState) {
+        if (processState is ProcessState.Processing) {
+            logExpanded = true
+        }
+    }
+
+    // 文件选择器
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { viewModel.updateInputUri(it, false) }
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let { viewModel.updateInputUri(uri, true) }
+    }
+    val outputPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let { viewModel.updateOutputDirUri(uri) }
+    }
+
+    var showInputDialog by remember { mutableStateOf(false) }
+
+    @Composable
+    fun InputSourceDialog(
+        onDismiss: () -> Unit,
+        onZipSelected: () -> Unit,
+        onFolderSelected: () -> Unit
+    ) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("选择输入源") },
+            text = {
+                Column {
+                    Button(
+                        onClick = {
+                            onZipSelected()
+                            onDismiss()
+                        }
+                    ) {
+                        Text("ZIP 文件")
+                    }
+                    Button(
+                        onClick = {
+                            onFolderSelected()
+                            onDismiss()
+                        }
+                    ) {
+                        Text("文件夹")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("取消")
+                }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("项目代码处理器") },
+                title = { Text("文件处理器") },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 actions = {
-                    // Status indicator
-                    when (processState) {
-                        is ProcessState.Idle -> StatusChip(text = "就绪", color = InfoBlue)
-                        is ProcessState.Processing -> StatusChip(text = "处理中", color = WarningOrange)
-                        is ProcessState.Success -> StatusChip(text = "成功", color = SuccessGreen)
-                        is ProcessState.Error -> StatusChip(text = "错误", color = ErrorRed)
-                    }
-                    IconButton(onClick = { viewModel.clearLogs() }) {
-                        Icon(Icons.Default.Delete, contentDescription = "清空日志")
+                    IconButton(onClick = { viewModel.showSettingsDialog() }) {
+                        Icon(Icons.Default.Settings, contentDescription = "设置")
                     }
                 }
             )
         }
-    ) { paddingValues ->
-        Column(
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(it)
         ) {
-            // 输入源选择
-            SectionCard(title = "输入源") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 80.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // ========== 输入源 ==========
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                 ) {
-                    FilterChip(
-                        selected = config.inputType == InputType.ZIP,
-                        onClick = { viewModel.updateInputType(InputType.ZIP) },
-                        label = { Text("ZIP 文件") },
-                        enabled = !isProcessing,
-                        leadingIcon = if (config.inputType == InputType.ZIP) {
-                            { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
-                        } else null
-                    )
-                    FilterChip(
-                        selected = config.inputType == InputType.FOLDER,
-                        onClick = { viewModel.updateInputType(InputType.FOLDER) },
-                        label = { Text("文件夹") },
-                        enabled = !isProcessing,
-                        leadingIcon = if (config.inputType == InputType.FOLDER) {
-                            { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
-                        } else null
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = {
-                        if (config.inputType == InputType.ZIP) {
-                            inputPickerLauncher.launch(arrayOf("application/zip", "*/*"))
-                        } else {
-                            outputPickerLauncher.launch(null)
-                            // For folder mode, we use the same picker but store as input
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                showInputDialog = true
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.FolderOpen, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (inputUri != null) "已选: ${inputUri?.lastPathSegment}" else "选择 ZIP 或文件夹")
                         }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isProcessing
-                ) {
-                    Icon(
-                        if (config.inputType == InputType.ZIP) Icons.Default.FolderOpen else Icons.Default.Folder,
-                        contentDescription = null
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        if (inputUri != null)
-                            "已选择: ${inputUri?.lastPathSegment?.substringAfterLast("/")}"
-                        else
-                            if (config.inputType == InputType.ZIP) "选择 ZIP 文件" else "选择文件夹"
-                    )
-                }
-            }
-
-            // 输出目录选择
-            SectionCard(title = "输出目录") {
-                OutlinedButton(
-                    onClick = { outputPickerLauncher.launch(null) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isProcessing
-                ) {
-                    Icon(Icons.Default.SaveAlt, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (outputDirUri != null) "已选择输出目录" else "选择输出目录")
-                }
-
-                // 打开文件夹按钮
-                if (outputDirUri != null && isSuccess) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { viewModel.openOutputFolder() },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.OpenInNew, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("打开输出文件夹")
                     }
                 }
-            }
 
-            // 处理选项
-            SectionCard(title = "处理选项") {
-                // 文件类型选择
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CheckboxWithLabel(
-                        label = "代码文件 (.java, .kt, .py, .js...)",
-                        checked = config.processCode,
-                        onCheckedChange = { viewModel.updateProcessCode(it) }
-                    )
+                // ========== 输出目录 ==========
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        OutlinedButton(
+                            onClick = { outputPicker.launch(null) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.SaveAlt, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (outputDirUri != null) "输出: ${outputDirUri?.lastPathSegment}" else "选择输出目录")
+                        }
+                    }
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = config.processXml,
-                            onCheckedChange = { viewModel.updateProcessXml(it) }
+                // ========== 处理选项 ==========
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        // 代码文件（始终显示）
+                        CheckboxWithLabel(
+                            label = "代码文件 (.java, .kt, .py, .js...)",
+                            checked = config.processCode,
+                            onCheckedChange = { viewModel.updateProcessCode(it) }
                         )
-                        Text("XML文件", style = MaterialTheme.typography.bodyMedium)
-                        if (config.processXml) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            XmlModeSelector(
-                                selectedMode = config.xmlMode,
-                                onModeSelected = { viewModel.updateXmlMode(it) }
+
+                        // 高级选项折叠
+                        TextButton(
+                            onClick = { showAdvanced = !showAdvanced },
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) {
+                            Text(if (showAdvanced) "收起高级选项" else "更多文件类型")
+                            Icon(if (showAdvanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+                        }
+
+                        AnimatedVisibility(visible = showAdvanced) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // XML 文件 + 模式选择
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = config.processXml,
+                                        onCheckedChange = { viewModel.updateProcessXml(it) }
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("XML 文件")
+                                    if (config.processXml) {
+                                        Spacer(Modifier.width(8.dp))
+                                        XmlModeSelector(
+                                            selectedMode = config.xmlMode,
+                                            onModeSelected = { viewModel.updateXmlMode(it) }
+                                        )
+                                    }
+                                }
+
+                                // PDF / Word / OCR 已移除，此处省略
+                                // 如需保留可取消注释，但体积会增大
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // 自定义扩展名（简单输入框，非 Chip）
+                        OutlinedTextField(
+                            value = config.customExts,
+                            onValueChange = { viewModel.updateCustomExts(it) },
+                            label = { Text("自定义扩展名 (逗号分隔)") },
+                            placeholder = { Text("例如: .yml, .toml") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                }
+
+                // ========== 分卷设置 ==========
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text("单个文件大小")
+                            OutlinedTextField(
+                                value = config.splitMb.toString(),
+                                onValueChange = { newValue ->
+                                    newValue.toIntOrNull()?.let { viewModel.updateSplitMb(it.coerceIn(0, 100)) }
+                                },
+                                modifier = Modifier.width(80.dp),
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium
+                            )
+                            Text("MB")
+                        }
+                        Slider(
+                            value = config.splitMb.toFloat(),
+                            onValueChange = { viewModel.updateSplitMb(it.toInt()) },
+                            valueRange = 0f..100f,
+                            steps = 0
+                        )
+                        Text("0 = 不分割", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+
+                // ========== 日志区域（可折叠） ==========
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { logExpanded = !logExpanded }
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("日志", style = MaterialTheme.typography.titleSmall)
+                            Icon(
+                                if (logExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null
                             )
                         }
+                        AnimatedVisibility(visible = logExpanded || logs.isNotEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFF1E1E1E))
+                                    .padding(12.dp)
+                                    .heightIn(min = 120.dp, max = 250.dp)
+                            ) {
+                                logs.takeLast(50).forEach { entry ->
+                                    val color = when (entry.type) {
+                                        LogType.INFO -> Color.White
+                                        LogType.WARNING -> WarningOrange
+                                        LogType.ERROR -> ErrorRed
+                                        LogType.SUCCESS -> SuccessGreen
+                                    }
+                                    Text(
+                                        text = entry.message,
+                                        color = color,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                if (logs.isEmpty()) {
+                                    Text("暂无日志", color = Color.Gray)
+                                }
+                            }
+                        }
                     }
-
-                    CheckboxWithLabel(
-                        label = "PDF文件 (支持文本提取)",
-                        checked = config.processPdf,
-                        onCheckedChange = { viewModel.updateProcessPdf(it) }
-                    )
-                    CheckboxWithLabel(
-                        label = "Word文件 (.docx 支持文本提取)",
-                        checked = config.processWord,
-                        onCheckedChange = { viewModel.updateProcessWord(it) }
-                    )
                 }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 自定义扩展名
-                OutlinedTextField(
-                    value = config.customExts,
-                    onValueChange = { viewModel.updateCustomExts(it) },
-                    label = { Text("自定义扩展名 (逗号分隔)") },
-                    placeholder = { Text("例如: .yml, .toml, .gradle") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !isProcessing
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // OCR 选项
-                CheckboxWithLabel(
-                    label = "启用OCR (图片文字识别，需额外引擎)",
-                    checked = config.useOcr,
-                    onCheckedChange = { viewModel.updateUseOcr(it) }
-                )
             }
 
-            // 分卷设置
-            SectionCard(title = "分卷设置") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("文件大小限制:", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text(
-                        text = "${config.splitMb} MB",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = config.splitMb.toFloat(),
-                    onValueChange = { viewModel.updateSplitMb(it.toInt()) },
-                    valueRange = 0f..100f,
-                    steps = 19,
-                    enabled = !isProcessing
-                )
-                Text(
-                    text = "0 = 不分割 | 输出文件自动防重名",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // 自动处理选项
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            // ========== 底部悬浮按钮 ==========
+            Button(
+                onClick = { viewModel.startProcess() },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .height(56.dp),
+                enabled = inputUri != null && outputDirUri != null && !isProcessing,
+                colors = ButtonDefaults.buttonColors(containerColor = Purple40)
             ) {
-                Checkbox(
-                    checked = config.autoProcess,
-                    onCheckedChange = { viewModel.updateAutoProcess(it) },
-                    enabled = !isProcessing
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("选择输入后自动开始处理")
-            }
-
-            // 进度显示
-            if (isProcessing) {
-                SectionCard(title = "处理进度") {
-                    ProgressSection(
-                        current = progress.first,
-                        total = progress.second
-                    )
-                }
-            }
-
-            // 操作按钮
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Button(
-                    onClick = { viewModel.startProcess() },
-                    modifier = Modifier.weight(1f),
-                    enabled = !isProcessing && inputUri != null && outputDirUri != null,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = SuccessGreen
-                    )
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
+                if (isProcessing) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                    Spacer(Modifier.width(8.dp))
+                    Text("处理中...")
+                } else {
+                    Icon(Icons.Default.PlayArrow, null)
+                    Spacer(Modifier.width(8.dp))
                     Text("开始处理")
                 }
-
-                if (isProcessing) {
-                    OutlinedButton(
-                        onClick = { viewModel.stopProcess() },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = ErrorRed
-                        )
-                    ) {
-                        Icon(Icons.Default.Stop, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("停止")
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { viewModel.resetState() },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("重置")
-                    }
-                }
             }
-
-            // 日志区域
-            SectionCard(title = "日志") {
-                LogViewer(logs = logs)
-            }
-
-            Spacer(modifier = Modifier.height(32.dp))
         }
     }
+
+    // 输入源选择对话框
+    if (showInputDialog) {
+        InputSourceDialog(
+            onDismiss = { showInputDialog = false },
+            onZipSelected = { zipPicker.launch(arrayOf("application/zip")) },
+            onFolderSelected = { folderPicker.launch(null) }
+        )
+    }
+
+    // 设置弹窗
+    if (showSettings) {
+        SettingsDialog(
+            autoProcess = config.autoProcess,
+            onAutoProcessChange = { viewModel.updateAutoProcess(it) },
+            onReset = { viewModel.resetState() },
+            onDismiss = { viewModel.dismissSettingsDialog() }
+        )
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    autoProcess: Boolean,
+    onAutoProcessChange: (Boolean) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("设置") },
+        text = {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = autoProcess,
+                        onCheckedChange = onAutoProcessChange
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("自动")
+                }
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { onReset(); onDismiss() }) {
+                    Text("重置所有配置")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("关闭")
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -349,7 +398,6 @@ private fun XmlModeSelector(
     onModeSelected: (XmlMode) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = !expanded }
@@ -359,9 +407,7 @@ private fun XmlModeSelector(
             onValueChange = {},
             readOnly = true,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .menuAnchor()
-                .width(180.dp),
+            modifier = Modifier.menuAnchor().width(160.dp),
             textStyle = MaterialTheme.typography.bodySmall
         )
         ExposedDropdownMenu(
@@ -370,16 +416,7 @@ private fun XmlModeSelector(
         ) {
             XmlMode.entries.forEach { mode ->
                 DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(mode.displayName, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                mode.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    },
+                    text = { Text(mode.displayName) },
                     onClick = {
                         onModeSelected(mode)
                         expanded = false

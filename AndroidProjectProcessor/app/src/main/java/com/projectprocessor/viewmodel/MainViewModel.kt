@@ -3,6 +3,7 @@ package com.projectprocessor.viewmodel
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.projectprocessor.data.model.*
@@ -20,7 +21,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val fileProcessor = FileProcessor(application)
 
     // UI State
-    private val _config = MutableStateFlow(ProcessConfig())
+    private val _config = MutableStateFlow(ProcessConfig(autoProcess = false)) // 默认关闭
     val config: StateFlow<ProcessConfig> = _config.asStateFlow()
 
     private val _inputUri = MutableStateFlow<Uri?>(null)
@@ -38,6 +39,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _progress = MutableStateFlow(0 to 0) // current to total
     val progress: StateFlow<Pair<Int, Int>> = _progress.asStateFlow()
 
+    private val _showSettings = MutableStateFlow(false)
+    val showSettings: StateFlow<Boolean> = _showSettings.asStateFlow()
+
     // 使用 AtomicBoolean 解决多线程可见性问题
     private val isCancelled = AtomicBoolean(false)
 
@@ -49,17 +53,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun showSettingsDialog() { _showSettings.value = true }
+    fun dismissSettingsDialog() { _showSettings.value = false }
+
     // Update functions
     fun updateInputType(type: InputType) {
         _config.update { it.copy(inputType = type) }
         saveConfig()
     }
 
-    fun updateInputUri(uri: Uri?) {
+    fun updateInputUri(uri: Uri?, isDirectory: Boolean) {
         _inputUri.value = uri
         if (uri != null) {
-            val path = uri.lastPathSegment ?: ""
-            _config.update { it.copy(inputPath = path) }
+            _config.update { it.copy(inputPath = uri.toString()) }
+            // 自动设置默认输出目录（如果用户尚未手动选择）
+            if (_outputDirUri.value == null) {
+                val parentUri = if (isDirectory) uri else DocumentFile.fromSingleUri(getApplication(), uri)?.parentFile?.uri
+                if (parentUri != null) {
+                    _outputDirUri.value = parentUri
+                    _config.update { it.copy(outputDir = parentUri.toString()) }
+                    saveConfig()
+                }
+            }
             if (_config.value.autoProcess && _outputDirUri.value != null) {
                 startProcess()
             }
