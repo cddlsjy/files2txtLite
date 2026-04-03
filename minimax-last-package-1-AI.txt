@@ -1,0 +1,2665 @@
+================================================================================
+项目目录树
+================================================================================
+
+├── AndroidProjectProcessor
+│   ├── README.md
+│   ├── app
+│   │   ├── build.gradle.kts
+│   │   ├── proguard-rules.pro
+│   │   └── src
+│   │       └── main
+│   │           ├── AndroidManifest.xml
+│   │           ├── java
+│   │           │   └── com
+│   │           │       └── projectprocessor
+│   │           │           ├── MainActivity.kt
+│   │           │           ├── data
+│   │           │           │   ├── model
+│   │           │           │   │   └── Models.kt
+│   │           │           │   └── repository
+│   │           │           │       └── PreferencesRepository.kt
+│   │           │           ├── ui
+│   │           │           │   ├── components
+│   │           │           │   │   └── Components.kt
+│   │           │           │   ├── screens
+│   │           │           │   │   └── MainScreen.kt
+│   │           │           │   └── theme
+│   │           │           │       └── Theme.kt
+│   │           │           ├── util
+│   │           │           │   └── FileProcessor.kt
+│   │           │           └── viewmodel
+│   │           │               └── MainViewModel.kt
+│   │           └── res
+│   │               ├── drawable
+│   │               │   └── ic_launcher_foreground.xml
+│   │               ├── mipmap-anydpi-v26
+│   │               │   ├── ic_launcher.xml
+│   │               │   └── ic_launcher_round.xml
+│   │               └── values
+│   │                   ├── colors.xml
+│   │                   ├── strings.xml
+│   │                   └── themes.xml
+│   ├── build.gradle.kts
+│   ├── gradle
+│   │   └── wrapper
+│   │       └── gradle-wrapper.properties
+│   ├── gradle.properties
+│   ├── gradlew
+│   └── settings.gradle.kts
+└── user_input_files
+    ├── deep-fixed-minimax.txt
+    └── files2txt.py
+
+================================================================================
+代码文件内容
+================================================================================
+
+## 文件: AndroidProjectProcessor/app/build.gradle.kts
+```kts
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.projectprocessor"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.projectprocessor"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion = "1.5.5"
+    }
+
+    packaging {
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/DEPENDENCIES"
+            excludes += "/META-INF/LICENSE"
+            excludes += "/META-INF/LICENSE.txt"
+            excludes += "/META-INF/NOTICE"
+            excludes += "/META-INF/NOTICE.txt"
+        }
+    }
+}
+
+dependencies {
+    // Core Android
+    implementation("androidx.core:core-ktx:1.12.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
+    implementation("androidx.activity:activity-compose:1.8.1")
+
+    // Compose
+    implementation(platform("androidx.compose:compose-bom:2023.10.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+
+    // ViewModel
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.6.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.6.2")
+
+    // Coroutines
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // DataStore for preferences
+    implementation("androidx.datastore:datastore-preferences:1.0.0")
+
+    // DocumentFile for SAF folder access
+    implementation("androidx.documentfile:documentfile:1.0.1")
+
+    // PDF extraction - pdfbox-android (lightweight)
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // Word extraction - docx4j (lightweight subset for text extraction)
+    implementation("org.docx4j:docx4j:8.3.3") {
+        exclude(group = "org.slf4j")
+        exclude(group = "com.fasterxml.jackson")
+    }
+
+    // Debug
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/MainActivity.kt
+```kt
+package com.projectprocessor
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import com.projectprocessor.ui.screens.MainScreen
+import com.projectprocessor.ui.theme.ProjectProcessorTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            ProjectProcessorTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    MainScreen()
+                }
+            }
+        }
+    }
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/data/model/Models.kt
+```kt
+package com.projectprocessor.data.model
+
+/**
+ * 文件扩展名配置
+ */
+object FileExtensions {
+    val CODE_EXTENSIONS = setOf(
+        ".java", ".kt", ".kts", ".ets", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".hxx",
+        ".py", ".js", ".ts", ".go", ".rs", ".swift", ".rb", ".php", ".sql"
+    )
+    val XML_EXTENSIONS = setOf(".xml")
+    val PDF_EXTENSIONS = setOf(".pdf")
+    val WORD_EXTENSIONS = setOf(".doc", ".docx")
+}
+
+/**
+ * XML 处理模式
+ */
+enum class XmlMode(val displayName: String, val description: String) {
+    DEFAULT("默认", "仅 activity_main.xml + AndroidManifest.xml"),
+    LAYOUT("Layout", "res/layout/ 下全部 XML + 默认文件"),
+    ALL("全部", "项目中所有 .xml 文件")
+}
+
+/**
+ * 输入类型
+ */
+enum class InputType(val displayName: String) {
+    ZIP("ZIP 文件"),
+    FOLDER("文件夹")
+}
+
+/**
+ * 处理配置
+ */
+data class ProcessConfig(
+    val inputType: InputType = InputType.ZIP,
+    val inputPath: String = "",
+    val outputDir: String = "",
+    val splitMb: Int = 10,
+    val processCode: Boolean = true,
+    val processXml: Boolean = false,
+    val xmlMode: XmlMode = XmlMode.DEFAULT,
+    val processPdf: Boolean = false,
+    val processWord: Boolean = false,
+    val useOcr: Boolean = false,
+    val customExts: String = "",
+    val autoProcess: Boolean = true
+)
+
+/**
+ * 处理结果统计
+ */
+data class ProcessStats(
+    val codeCount: Int = 0,
+    val xmlCount: Int = 0,
+    val pdfCount: Int = 0,
+    val wordCount: Int = 0,
+    val customCount: Int = 0
+)
+
+/**
+ * 处理状态
+ */
+sealed class ProcessState {
+    object Idle : ProcessState()
+    object Processing : ProcessState()
+    data class Success(val outputPath: String, val stats: ProcessStats) : ProcessState()
+    data class Error(val message: String) : ProcessState()
+}
+
+/**
+ * 日志条目
+ */
+data class LogEntry(
+    val timestamp: Long,
+    val message: String,
+    val type: LogType = LogType.INFO
+)
+
+enum class LogType {
+    INFO, WARNING, ERROR, SUCCESS
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/data/repository/PreferencesRepository.kt
+```kt
+package com.projectprocessor.data.repository
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import com.projectprocessor.data.model.InputType
+import com.projectprocessor.data.model.ProcessConfig
+import com.projectprocessor.data.model.XmlMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import java.io.IOException
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+class PreferencesRepository(private val context: Context) {
+
+    private object PreferencesKeys {
+        val INPUT_TYPE = stringPreferencesKey("input_type")
+        val INPUT_PATH = stringPreferencesKey("input_path")
+        val OUTPUT_DIR = stringPreferencesKey("output_dir")
+        val SPLIT_MB = intPreferencesKey("split_mb")
+        val PROCESS_CODE = booleanPreferencesKey("process_code")
+        val PROCESS_XML = booleanPreferencesKey("process_xml")
+        val XML_MODE = stringPreferencesKey("xml_mode")
+        val PROCESS_PDF = booleanPreferencesKey("process_pdf")
+        val PROCESS_WORD = booleanPreferencesKey("process_word")
+        val USE_OCR = booleanPreferencesKey("use_ocr")
+        val CUSTOM_EXTS = stringPreferencesKey("custom_exts")
+        val AUTO_PROCESS = booleanPreferencesKey("auto_process")
+    }
+
+    val configFlow: Flow<ProcessConfig> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { preferences ->
+            ProcessConfig(
+                inputType = InputType.valueOf(
+                    preferences[PreferencesKeys.INPUT_TYPE] ?: InputType.ZIP.name
+                ),
+                inputPath = preferences[PreferencesKeys.INPUT_PATH] ?: "",
+                outputDir = preferences[PreferencesKeys.OUTPUT_DIR] ?: "",
+                splitMb = preferences[PreferencesKeys.SPLIT_MB] ?: 10,
+                processCode = preferences[PreferencesKeys.PROCESS_CODE] ?: true,
+                processXml = preferences[PreferencesKeys.PROCESS_XML] ?: false,
+                xmlMode = XmlMode.valueOf(
+                    preferences[PreferencesKeys.XML_MODE] ?: XmlMode.DEFAULT.name
+                ),
+                processPdf = preferences[PreferencesKeys.PROCESS_PDF] ?: false,
+                processWord = preferences[PreferencesKeys.PROCESS_WORD] ?: false,
+                useOcr = preferences[PreferencesKeys.USE_OCR] ?: false,
+                customExts = preferences[PreferencesKeys.CUSTOM_EXTS] ?: "",
+                autoProcess = preferences[PreferencesKeys.AUTO_PROCESS] ?: true
+            )
+        }
+
+    suspend fun saveConfig(config: ProcessConfig) {
+        context.dataStore.edit { preferences ->
+            preferences[PreferencesKeys.INPUT_TYPE] = config.inputType.name
+            preferences[PreferencesKeys.INPUT_PATH] = config.inputPath
+            preferences[PreferencesKeys.OUTPUT_DIR] = config.outputDir
+            preferences[PreferencesKeys.SPLIT_MB] = config.splitMb
+            preferences[PreferencesKeys.PROCESS_CODE] = config.processCode
+            preferences[PreferencesKeys.PROCESS_XML] = config.processXml
+            preferences[PreferencesKeys.XML_MODE] = config.xmlMode.name
+            preferences[PreferencesKeys.PROCESS_PDF] = config.processPdf
+            preferences[PreferencesKeys.PROCESS_WORD] = config.processWord
+            preferences[PreferencesKeys.USE_OCR] = config.useOcr
+            preferences[PreferencesKeys.CUSTOM_EXTS] = config.customExts
+            preferences[PreferencesKeys.AUTO_PROCESS] = config.autoProcess
+        }
+    }
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/ui/components/Components.kt
+```kt
+package com.projectprocessor.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.projectprocessor.data.model.LogEntry
+import com.projectprocessor.data.model.LogType
+import com.projectprocessor.ui.theme.*
+
+@Composable
+fun SectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            content()
+        }
+    }
+}
+
+@Composable
+fun LogViewer(
+    logs: List<LogEntry>,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF1E1E1E)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+                .heightIn(min = 200.dp, max = 300.dp)
+        ) {
+            logs.forEach { entry ->
+                val color = when (entry.type) {
+                    LogType.INFO -> Color.White
+                    LogType.WARNING -> WarningOrange
+                    LogType.ERROR -> ErrorRed
+                    LogType.SUCCESS -> SuccessGreen
+                }
+                Text(
+                    text = entry.message,
+                    color = color,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ProgressSection(
+    current: Int,
+    total: Int,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        val progress = if (total > 0) current.toFloat() / total else 0f
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "进度: $current / $total",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun CheckboxWithLabel(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+@Composable
+fun StatusChip(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(
+                color = color.copy(alpha = 0.2f),
+                shape = RoundedCornerShape(16.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text = text,
+            color = color,
+            style = MaterialTheme.typography.labelMedium
+        )
+    }
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/ui/screens/MainScreen.kt
+```kt
+package com.projectprocessor.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.projectprocessor.data.model.*
+import com.projectprocessor.ui.components.*
+import com.projectprocessor.ui.theme.*
+import com.projectprocessor.viewmodel.MainViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainScreen(
+    viewModel: MainViewModel = viewModel()
+) {
+    val config by viewModel.config.collectAsState()
+    val inputUri by viewModel.inputUri.collectAsState()
+    val outputDirUri by viewModel.outputDirUri.collectAsState()
+    val processState by viewModel.processState.collectAsState()
+    val logs by viewModel.logs.collectAsState()
+    val progress by viewModel.progress.collectAsState()
+
+    val context = LocalContext.current
+
+    // File picker for input
+    val inputPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let {
+            // 持久化权限
+            context.contentResolver.takePersistableUriPermission(
+                it,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            viewModel.updateInputUri(it)
+        }
+    }
+
+    // Folder picker for output
+    val outputPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        uri?.let {
+            // 持久化权限
+            context.contentResolver.takePersistableUriPermission(
+                it,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            viewModel.updateOutputDirUri(it)
+        }
+    }
+
+    val isProcessing = processState is ProcessState.Processing
+    val isSuccess = processState is ProcessState.Success
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("项目代码处理器") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                ),
+                actions = {
+                    // Status indicator
+                    when (processState) {
+                        is ProcessState.Idle -> StatusChip(text = "就绪", color = InfoBlue)
+                        is ProcessState.Processing -> StatusChip(text = "处理中", color = WarningOrange)
+                        is ProcessState.Success -> StatusChip(text = "成功", color = SuccessGreen)
+                        is ProcessState.Error -> StatusChip(text = "错误", color = ErrorRed)
+                    }
+                    IconButton(onClick = { viewModel.clearLogs() }) {
+                        Icon(Icons.Default.Delete, contentDescription = "清空日志")
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 输入源选择
+            SectionCard(title = "输入源") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = config.inputType == InputType.ZIP,
+                        onClick = { viewModel.updateInputType(InputType.ZIP) },
+                        label = { Text("ZIP 文件") },
+                        enabled = !isProcessing,
+                        leadingIcon = if (config.inputType == InputType.ZIP) {
+                            { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
+                        } else null
+                    )
+                    FilterChip(
+                        selected = config.inputType == InputType.FOLDER,
+                        onClick = { viewModel.updateInputType(InputType.FOLDER) },
+                        label = { Text("文件夹") },
+                        enabled = !isProcessing,
+                        leadingIcon = if (config.inputType == InputType.FOLDER) {
+                            { Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }
+                        } else null
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (config.inputType == InputType.ZIP) {
+                            inputPickerLauncher.launch(arrayOf("application/zip", "*/*"))
+                        } else {
+                            outputPickerLauncher.launch(null)
+                            // For folder mode, we use the same picker but store as input
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isProcessing
+                ) {
+                    Icon(
+                        if (config.inputType == InputType.ZIP) Icons.Default.FolderOpen else Icons.Default.Folder,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (inputUri != null)
+                            "已选择: ${inputUri?.lastPathSegment?.substringAfterLast("/")}"
+                        else
+                            if (config.inputType == InputType.ZIP) "选择 ZIP 文件" else "选择文件夹"
+                    )
+                }
+            }
+
+            // 输出目录选择
+            SectionCard(title = "输出目录") {
+                OutlinedButton(
+                    onClick = { outputPickerLauncher.launch(null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isProcessing
+                ) {
+                    Icon(Icons.Default.SaveAlt, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (outputDirUri != null) "已选择输出目录" else "选择输出目录")
+                }
+
+                // 打开文件夹按钮
+                if (outputDirUri != null && isSuccess) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { viewModel.openOutputFolder() },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.OpenInNew, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("打开输出文件夹")
+                    }
+                }
+            }
+
+            // 处理选项
+            SectionCard(title = "处理选项") {
+                // 文件类型选择
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CheckboxWithLabel(
+                        label = "代码文件 (.java, .kt, .py, .js...)",
+                        checked = config.processCode,
+                        onCheckedChange = { viewModel.updateProcessCode(it) }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = config.processXml,
+                            onCheckedChange = { viewModel.updateProcessXml(it) }
+                        )
+                        Text("XML文件", style = MaterialTheme.typography.bodyMedium)
+                        if (config.processXml) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            XmlModeSelector(
+                                selectedMode = config.xmlMode,
+                                onModeSelected = { viewModel.updateXmlMode(it) }
+                            )
+                        }
+                    }
+
+                    CheckboxWithLabel(
+                        label = "PDF文件 (支持文本提取)",
+                        checked = config.processPdf,
+                        onCheckedChange = { viewModel.updateProcessPdf(it) }
+                    )
+                    CheckboxWithLabel(
+                        label = "Word文件 (.docx 支持文本提取)",
+                        checked = config.processWord,
+                        onCheckedChange = { viewModel.updateProcessWord(it) }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 自定义扩展名
+                OutlinedTextField(
+                    value = config.customExts,
+                    onValueChange = { viewModel.updateCustomExts(it) },
+                    label = { Text("自定义扩展名 (逗号分隔)") },
+                    placeholder = { Text("例如: .yml, .toml, .gradle") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    enabled = !isProcessing
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // OCR 选项
+                CheckboxWithLabel(
+                    label = "启用OCR (图片文字识别，需额外引擎)",
+                    checked = config.useOcr,
+                    onCheckedChange = { viewModel.updateUseOcr(it) }
+                )
+            }
+
+            // 分卷设置
+            SectionCard(title = "分卷设置") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("文件大小限制:", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text(
+                        text = "${config.splitMb} MB",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Slider(
+                    value = config.splitMb.toFloat(),
+                    onValueChange = { viewModel.updateSplitMb(it.toInt()) },
+                    valueRange = 0f..100f,
+                    steps = 19,
+                    enabled = !isProcessing
+                )
+                Text(
+                    text = "0 = 不分割 | 输出文件自动防重名",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // 自动处理选项
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = config.autoProcess,
+                    onCheckedChange = { viewModel.updateAutoProcess(it) },
+                    enabled = !isProcessing
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("选择输入后自动开始处理")
+            }
+
+            // 进度显示
+            if (isProcessing) {
+                SectionCard(title = "处理进度") {
+                    ProgressSection(
+                        current = progress.first,
+                        total = progress.second
+                    )
+                }
+            }
+
+            // 操作按钮
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = { viewModel.startProcess() },
+                    modifier = Modifier.weight(1f),
+                    enabled = !isProcessing && inputUri != null && outputDirUri != null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SuccessGreen
+                    )
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("开始处理")
+                }
+
+                if (isProcessing) {
+                    OutlinedButton(
+                        onClick = { viewModel.stopProcess() },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = ErrorRed
+                        )
+                    ) {
+                        Icon(Icons.Default.Stop, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("停止")
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { viewModel.resetState() },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("重置")
+                    }
+                }
+            }
+
+            // 日志区域
+            SectionCard(title = "日志") {
+                LogViewer(logs = logs)
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun XmlModeSelector(
+    selectedMode: XmlMode,
+    onModeSelected: (XmlMode) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded }
+    ) {
+        OutlinedTextField(
+            value = selectedMode.displayName,
+            onValueChange = {},
+            readOnly = true,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor()
+                .width(180.dp),
+            textStyle = MaterialTheme.typography.bodySmall
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            XmlMode.entries.forEach { mode ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(mode.displayName, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                mode.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    onClick = {
+                        onModeSelected(mode)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/ui/theme/Theme.kt
+```kt
+package com.projectprocessor.ui.theme
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+
+// Color definitions
+val Purple80 = Color(0xFFD0BCFF)
+val PurpleGrey80 = Color(0xFFCCC2DC)
+val Pink80 = Color(0xFFEFB8C8)
+
+val Purple40 = Color(0xFF6650a4)
+val PurpleGrey40 = Color(0xFF625b71)
+val Pink40 = Color(0xFF7D5260)
+
+// Custom colors
+val InfoBlue = Color(0xFF2196F3)
+val SuccessGreen = Color(0xFF4CAF50)
+val WarningOrange = Color(0xFFFF9800)
+val ErrorRed = Color(0xFFF44336)
+
+private val DarkColorScheme = darkColorScheme(
+    primary = Purple80,
+    secondary = PurpleGrey80,
+    tertiary = Pink80
+)
+
+private val LightColorScheme = lightColorScheme(
+    primary = Purple40,
+    secondary = PurpleGrey40,
+    tertiary = Pink40
+)
+
+@Composable
+fun ProjectProcessorTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) {
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            window.statusBarColor = colorScheme.primary.toArgb()
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = Typography(),
+        content = content
+    )
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/util/FileProcessor.kt
+```kt
+package com.projectprocessor.util
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import com.projectprocessor.data.model.*
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import org.docx4j.Docx4j
+import org.docx4j.openpackaging.packages.WordprocessingMLPackage
+import java.io.*
+import java.util.zip.ZipInputStream
+
+/**
+ * 文件处理器 - 核心处理逻辑（完整实现版）
+ */
+class FileProcessor(private val context: Context) {
+
+    companion object {
+        private const val BUFFER_SIZE = 8192
+    }
+
+    interface ProgressCallback {
+        fun onLog(message: String, type: LogType = LogType.INFO)
+        fun onProgress(current: Int, total: Int)
+        fun isCancelled(): Boolean
+    }
+
+    /**
+     * 分卷文件写入器 - 完整移植自 Python 版本
+     */
+    inner class SplitFileWriter(
+        private val outputDirUri: Uri,
+        private val baseName: String,
+        private val maxBytes: Long
+    ) {
+        private var part = 1
+        private var currentFile: BufferedWriter? = null
+        private var currentSize = 0L
+        private var outputPaths = mutableListOf<String>()
+
+        fun openNewFile(): Uri {
+            currentFile?.close()
+            val fileName = if (part == 1) "${baseName}-AI.txt" else "${baseName}-AI_part${part}.txt"
+
+            // Check if file exists and get unique name (防重名)
+            val uniqueUri = getUniqueFileUri(outputDirUri, fileName)
+            outputPaths.add(uniqueUri.second)
+
+            val outputStream = context.contentResolver.openOutputStream(uniqueUri.first, "wt")
+                ?: throw IOException("无法创建输出文件")
+            currentFile = BufferedWriter(OutputStreamWriter(outputStream, Charsets.UTF_8), BUFFER_SIZE)
+            currentSize = 0
+            return uniqueUri.first
+        }
+
+        private fun getUniqueFileUri(dirUri: Uri, fileName: String): Pair<Uri, String> {
+            var currentName = fileName
+            var currentUri = Uri.withAppendedPath(dirUri, currentName)
+            var counter = 1
+
+            // Check if file exists by trying to open it
+            while (context.contentResolver.openInputStream(currentUri)?.use { true } == true) {
+                val dotIndex = fileName.lastIndexOf('.')
+                val base = if (dotIndex > 0) fileName.substring(0, dotIndex) else fileName
+                val ext = if (dotIndex > 0) fileName.substring(dotIndex) else ""
+                currentName = "${base}_${String.format("%02d", counter)}${ext}"
+                currentUri = Uri.withAppendedPath(dirUri, currentName)
+                counter++
+            }
+
+            return currentUri to currentName
+        }
+
+        private fun checkRotate(additionalBytes: Long) {
+            if (currentSize + additionalBytes > maxBytes && maxBytes > 0) {
+                part++
+                openNewFile()
+            }
+        }
+
+        fun write(data: String) {
+            val bytes = data.toByteArray(Charsets.UTF_8)
+            checkRotate(bytes.size.toLong())
+            currentFile?.write(data)
+            currentFile?.flush()
+            currentSize += bytes.size
+        }
+
+        fun getOutputPaths(): List<String> = outputPaths.toList()
+
+        fun close() {
+            currentFile?.close()
+            currentFile = null
+        }
+    }
+
+    /**
+     * 处理输入文件或目录
+     */
+    suspend fun process(
+        config: ProcessConfig,
+        inputUri: Uri,
+        outputDirUri: Uri,
+        callback: ProgressCallback
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            // Initialize PDF library
+            try {
+                PDFBoxResourceLoader.init(context)
+            } catch (e: Exception) {
+                callback.onLog("PDF库初始化: ${e.message}", LogType.WARNING)
+            }
+
+            callback.onLog("开始处理...")
+
+            // ZIP 内容缓存 - 解决 O(N²) 问题
+            val zipContentCache = mutableMapOf<String, ByteArray>()
+
+            // 解析输入
+            val filePaths = mutableListOf<String>()
+            val isZip = config.inputType == InputType.ZIP
+
+            if (isZip) {
+                // 从 ZIP 读取并缓存内容
+                zipContentCache.putAll(readZipWithCache(inputUri, callback))
+                filePaths.addAll(zipContentCache.keys)
+            } else {
+                // 从文件夹读取
+                filePaths.addAll(readFolder(inputUri, callback))
+            }
+
+            if (filePaths.isEmpty()) {
+                callback.onLog("输入为空", LogType.WARNING)
+                return@withContext Result.failure(Exception("输入为空"))
+            }
+
+            // 分类文件
+            val customExts = parseCustomExtensions(config.customExts)
+            val codeFiles = mutableListOf<String>()
+            val xmlFiles = mutableListOf<String>()
+            val pdfFiles = mutableListOf<String>()
+            val wordFiles = mutableListOf<String>()
+            val customFiles = mutableListOf<String>()
+
+            for (path in filePaths) {
+                val ext = getExtension(path).lowercase()
+                when {
+                    config.processCode && ext in FileExtensions.CODE_EXTENSIONS -> codeFiles.add(path)
+                    config.processXml && ext in FileExtensions.XML_EXTENSIONS ->
+                        if (shouldIncludeXml(path, config.xmlMode)) xmlFiles.add(path)
+                    config.processPdf && ext in FileExtensions.PDF_EXTENSIONS -> pdfFiles.add(path)
+                    config.processWord && ext in FileExtensions.WORD_EXTENSIONS -> wordFiles.add(path)
+                    customExts.contains(ext) -> customFiles.add(path)
+                }
+            }
+
+            val allFiles = codeFiles + xmlFiles + pdfFiles + wordFiles + customFiles
+            if (allFiles.isEmpty()) {
+                callback.onLog("没有符合条件的文件", LogType.WARNING)
+                return@withContext Result.failure(Exception("没有符合条件的文件"))
+            }
+
+            val stats = ProcessStats(
+                codeCount = codeFiles.size,
+                xmlCount = xmlFiles.size,
+                pdfCount = pdfFiles.size,
+                wordCount = wordFiles.size,
+                customCount = customFiles.size
+            )
+            callback.onLog("扫描完成: 代码${stats.codeCount}个, XML${stats.xmlCount}个, PDF${stats.pdfCount}个, Word${stats.wordCount}个, 自定义${stats.customCount}个")
+
+            // 生成目录树
+            val treeStr = generateTreeStructure(filePaths)
+
+            // 生成输出文件名
+            val baseName = getBaseName(inputUri)
+            val maxBytes = config.splitMb * 1024 * 1024L
+
+            // 创建分卷写入器
+            val writer = SplitFileWriter(outputDirUri, baseName, maxBytes)
+            writer.openNewFile()
+
+            // 写入目录树
+            writer.write("=" .repeat(80) + "\n")
+            writer.write("项目目录树\n")
+            writer.write("=" . repeat(80) + "\n\n")
+            writer.write(treeStr)
+            writer.write("\n\n")
+
+            // 写入代码文件
+            if (codeFiles.isNotEmpty()) {
+                writeSection(writer, "代码文件内容", codeFiles, zipContentCache, isZip, inputUri, callback) { path ->
+                    zipContentCache[path]?.toString(Charsets.UTF_8) ?: String(readFileFromZip(path, inputUri) ?: return@writeSection "[无法读取]")
+                }
+            }
+
+            // 写入 XML 文件
+            if (xmlFiles.isNotEmpty()) {
+                writeSection(writer, "XML文件内容", xmlFiles, zipContentCache, isZip, inputUri, callback) { path ->
+                    zipContentCache[path]?.toString(Charsets.UTF_8) ?: String(readFileFromZip(path, inputUri) ?: return@writeSection "[无法读取]")
+                }
+            }
+
+            // 写入 PDF 文件（实际提取）
+            if (pdfFiles.isNotEmpty()) {
+                writeSection(writer, "PDF文件内容", pdfFiles, zipContentCache, isZip, inputUri, callback) { path ->
+                    extractPdfText(path, zipContentCache, isZip, inputUri, config.useOcr)
+                }
+            }
+
+            // 写入 Word 文件（实际提取）
+            if (wordFiles.isNotEmpty()) {
+                writeSection(writer, "Word文件内容", wordFiles, zipContentCache, isZip, inputUri, callback) { path ->
+                    extractWordText(path, zipContentCache, isZip, inputUri, config.useOcr)
+                }
+            }
+
+            // 写入自定义文件
+            if (customFiles.isNotEmpty()) {
+                writeSection(writer, "自定义文件内容", customFiles, zipContentCache, isZip, inputUri, callback) { path ->
+                    zipContentCache[path]?.toString(Charsets.UTF_8) ?: String(readFileFromZip(path, inputUri) ?: return@writeSection "[无法读取]")
+                }
+            }
+
+            writer.close()
+
+            val outputPaths = writer.getOutputPaths()
+            val resultMsg = if (outputPaths.size > 1) {
+                "处理完成！输出文件: ${outputPaths.joinToString(", ")}"
+            } else {
+                "处理完成！输出文件: ${outputPaths.firstOrNull() ?: "未知"}"
+            }
+            callback.onLog(resultMsg, LogType.SUCCESS)
+            Result.success(outputPaths.joinToString("; "))
+        } catch (e: Exception) {
+            callback.onLog("错误: ${e.message}", LogType.ERROR)
+            e.printStackTrace()
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 带缓存的 ZIP 读取 - 解决 O(N²) 问题
+     */
+    private fun readZipWithCache(
+        inputUri: Uri,
+        callback: ProgressCallback
+    ): Map<String, ByteArray> = runCatching {
+        val cache = mutableMapOf<String, ByteArray>()
+        val inputStream = context.contentResolver.openInputStream(inputUri)
+            ?: return cache
+
+        ZipInputStream(BufferedInputStream(inputStream)).use { zipStream ->
+            var entry = zipStream.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory) {
+                    val content = zipStream.readBytes()
+                    cache[entry.name] = content
+                }
+                entry = zipStream.nextEntry
+            }
+        }
+        inputStream.close()
+        callback.onLog("ZIP缓存完成: ${cache.size} 个文件", LogType.INFO)
+        cache
+    }.getOrElse { cache }
+
+    /**
+     * 使用 DocumentFile 读取文件夹
+     */
+    private fun readFolder(folderUri: Uri, callback: ProgressCallback): List<String> {
+        val files = mutableListOf<String>()
+        val documentFile = DocumentFile.fromTreeUri(context, folderUri) ?: return files
+
+        fun traverse(dir: DocumentFile, basePath: String = "") {
+            dir.listFiles().forEach { file ->
+                if (file.isDirectory) {
+                    val newPath = if (basePath.isEmpty()) file.name ?: "" else "$basePath/${file.name}"
+                    traverse(file, newPath)
+                } else if (file.name != null) {
+                    val fullPath = if (basePath.isEmpty()) file.name else "$basePath/${file.name}"
+                    files.add(fullPath)
+                }
+            }
+        }
+
+        traverse(documentFile)
+        callback.onLog("文件夹扫描完成: ${files.size} 个文件", LogType.INFO)
+        return files
+    }
+
+    /**
+     * 从 ZIP 读取单个文件
+     */
+    private fun readFileFromZip(path: String, zipUri: Uri): ByteArray? {
+        val inputStream = context.contentResolver.openInputStream(zipUri) ?: return null
+        return ZipInputStream(BufferedInputStream(inputStream)).use { zipStream ->
+            var entry = zipStream.nextEntry
+            while (entry != null) {
+                if (entry.name == path) {
+                    return@use zipStream.readBytes()
+                }
+                entry = zipStream.nextEntry
+            }
+            null
+        }
+    }
+
+    /**
+     * 从 ZIP 读取 PDF 文件（提取文本）
+     */
+    private suspend fun extractPdfText(
+        path: String,
+        cache: Map<String, ByteArray>,
+        isZip: Boolean,
+        zipUri: Uri,
+        useOcr: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        try {
+            val tempFile = File.createTempFile("pdf_", ".pdf")
+            tempFile.deleteOnExit()
+
+            if (isZip) {
+                val content = cache[path]
+                if (content != null) {
+                    tempFile.writeBytes(content)
+                } else {
+                    return@withContext "[无法读取PDF内容]"
+                }
+            } else {
+                val fileUri = Uri.withAppendedPath(zipUri, path)
+                val inputStream = context.contentResolver.openInputStream(fileUri)
+                    ?: return@withContext "[无法读取PDF文件]"
+                tempFile.outputStream().use { it.copyTo(inputStream) }
+                inputStream.close()
+            }
+
+            return@withContext extractPdfFromFile(tempFile, useOcr)
+        } catch (e: Exception) {
+            "[PDF提取错误: ${e.message}]"
+        }
+    }
+
+    /**
+     * 从文件提取 PDF 文本
+     */
+    private fun extractPdfFromFile(file: File, useOcr: Boolean): String {
+        return try {
+            PDDocument.load(file).use { document ->
+                val text = StringBuilder()
+                for (i in 0 until document.numberOfPages) {
+                    val pageText = document.getPage(i).pageAsString
+                    if (pageText.isNotBlank()) {
+                        text.append(pageText).append("\n")
+                    }
+                }
+                text.toString().ifEmpty {
+                    if (useOcr) "[PDF无文本内容，OCR需要Tesseract引擎]" else "[PDF无文本内容]"
+                }
+            }
+        } catch (e: Exception) {
+            "[PDF解析错误: ${e.message}]"
+        }
+    }
+
+    /**
+     * 从 ZIP 读取 Word 文件（提取文本）
+     */
+    private suspend fun extractWordText(
+        path: String,
+        cache: Map<String, ByteArray>,
+        isZip: Boolean,
+        zipUri: Uri,
+        useOcr: Boolean
+    ): String = withContext(Dispatchers.IO) {
+        try {
+            val tempFile = File.createTempFile("doc_", ".docx")
+            tempFile.deleteOnExit()
+
+            if (isZip) {
+                val content = cache[path]
+                if (content != null) {
+                    tempFile.writeBytes(content)
+                } else {
+                    return@withContext "[无法读取Word内容]"
+                }
+            } else {
+                val fileUri = Uri.withAppendedPath(zipUri, path)
+                val inputStream = context.contentResolver.openInputStream(fileUri)
+                    ?: return@withContext "[无法读取Word文件]"
+                tempFile.outputStream().use { it.copyTo(inputStream) }
+                inputStream.close()
+            }
+
+            return@withContext extractWordFromFile(tempFile, useOcr)
+        } catch (e: Exception) {
+            "[Word提取错误: ${e.message}]"
+        }
+    }
+
+    /**
+     * 从文件提取 Word 文本
+     */
+    private fun extractWordFromFile(file: File, useOcr: Boolean): String {
+        return try {
+            val wordMLPackage = WordprocessingMLPackage.load(file)
+            val body = wordMLPackage.mainDocumentPart.jaxbElement.body
+
+            val textBuilder = StringBuilder()
+            body.content.forEach { element ->
+                // Extract text from paragraph elements
+                if (element is org.docx4j.dml.CTP) {
+                    element.texts.forEach { text ->
+                        textBuilder.append(text.value)
+                    }
+                    textBuilder.append("\n")
+                }
+            }
+
+            textBuilder.toString().trim().ifEmpty { "[Word文档无文本内容]" }
+        } catch (e: Exception) {
+            // Fallback: try simple zip reading for docx
+            try {
+                val zip = java.util.zip.ZipFile(file)
+                val entry = zip.getEntry("word/document.xml")
+                if (entry != null) {
+                    val content = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                    // Simple XML text extraction
+                    val text = content.replace(Regex("<[^>]*>"), " ")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    zip.close()
+                    text.ifEmpty { "[Word文档无文本内容]" }
+                } else {
+                    "[Word解析错误: ${e.message}]"
+                }
+            } catch (e2: Exception) {
+                "[Word解析错误: ${e.message}]"
+            }
+        }
+    }
+
+    private fun parseCustomExtensions(customExts: String): Set<String> {
+        if (customExts.isBlank()) return emptySet()
+        return customExts.split(",")
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .map { if (it.startsWith(".")) it else ".$it" }
+            .toSet()
+    }
+
+    private fun getExtension(path: String): String {
+        val lastDot = path.lastIndexOf('.')
+        val lastSep = maxOf(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+        return if (lastDot > lastSep) path.substring(lastDot) else ""
+    }
+
+    private fun shouldIncludeXml(path: String, mode: XmlMode): Boolean {
+        val pathLower = path.lowercase()
+        return when (mode) {
+            XmlMode.DEFAULT -> pathLower.endsWith("androidmanifest.xml") ||
+                    pathLower.endsWith("activity_main.xml")
+            XmlMode.LAYOUT -> pathLower.endsWith("androidmanifest.xml") ||
+                    pathLower.endsWith("activity_main.xml") ||
+                    pathLower.contains("/res/layout/") || pathLower.contains("\\res\\layout\\")
+            XmlMode.ALL -> true
+        }
+    }
+
+    private fun generateTreeStructure(filePaths: List<String>): String {
+        if (filePaths.isEmpty()) return "(empty)"
+
+        // 使用安全的树结构构建
+        val tree = mutableMapOf<String, MutableList<String>>()
+        for (path in filePaths) {
+            val parts = path.split("/", "\\")
+            var currentPath = ""
+            for ((i, part) in parts.withIndex()) {
+                if (i < parts.size - 1) {
+                    if (currentPath.isEmpty()) {
+                        currentPath = part
+                    } else {
+                        currentPath += "/$part"
+                    }
+                    tree.getOrPut(currentPath) { mutableListOf() }
+                }
+            }
+        }
+
+        val lines = mutableListOf<String>()
+        val sortedPaths = filePaths.sorted()
+
+        fun walk(paths: List<String>, prefix: String = "", isLast: Boolean = true) {
+            if (paths.isEmpty()) return
+
+            // 按目录层级分组
+            val grouped = paths.groupBy { path ->
+                val firstSlash = path.indexOf('/')
+                val firstBackslash = path.indexOf('\\')
+                val sepIndex = if (firstSlash < 0) firstBackslash else if (firstBackslash < 0) firstSlash else minOf(firstSlash, firstBackslash)
+                if (sepIndex < 0) path else path.substring(0, sepIndex)
+            }
+
+            val sortedKeys = grouped.keys.sorted()
+            for ((index, key) in sortedKeys.withIndex()) {
+                val isLastItem = index == sortedKeys.size - 1
+                val childPrefix = if (isLastItem) "    " else "|   "
+                val linePrefix = if (isLast) "`-- " else "|-- "
+                lines.add("$prefix$linePrefix$key")
+
+                val children = grouped[key] ?: continue
+                val childPaths = children.mapNotNull { path ->
+                    val sepIndex = path.indexOf('/').let { if (it < 0) path.indexOf('\\') else it }
+                    if (sepIndex > 0) path.substring(sepIndex + 1) else null
+                }
+
+                if (childPaths.isNotEmpty()) {
+                    walk(childPaths.sorted(), prefix + childPrefix, isLastItem)
+                }
+            }
+        }
+
+        walk(sortedPaths, "", true)
+        return lines.joinToString("\n")
+    }
+
+    private fun getBaseName(uri: Uri): String {
+        val path = uri.lastPathSegment ?: "project"
+        return path
+            .substringAfterLast("/")
+            .substringBeforeLast(".")
+            .substringBeforeLast("_")
+            .ifEmpty { "project" }
+    }
+
+    private suspend fun writeSection(
+        writer: SplitFileWriter,
+        title: String,
+        files: List<String>,
+        zipCache: Map<String, ByteArray>,
+        isZip: Boolean,
+        inputUri: Uri,
+        callback: ProgressCallback,
+        reader: suspend (String) -> String
+    ) {
+        writer.write("=" .repeat(80) + "\n")
+        writer.write("$title\n")
+        writer.write("=" .repeat(80) + "\n\n")
+
+        for ((index, path) in files.withIndex()) {
+            if (callback.isCancelled()) break
+
+            callback.onProgress(index + 1, files.size)
+            callback.onLog("处理: $path")
+
+            val ext = getExtension(path).lowercase()
+            val lang = when {
+                ext == ".pdf" || ext == ".doc" || ext == ".docx" -> "text"
+                ext.isNotEmpty() && ext.startsWith(".") -> ext.substring(1)
+                else -> "text"
+            }
+
+            writer.write("## 文件: $path\n")
+            writer.write("```$lang\n")
+
+            val content = reader(path)
+            writer.write(content)
+            if (!content.endsWith("\n")) {
+                writer.write("\n")
+            }
+            writer.write("```\n\n")
+        }
+    }
+}
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/java/com/projectprocessor/viewmodel/MainViewModel.kt
+```kt
+package com.projectprocessor.viewmodel
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.projectprocessor.data.model.*
+import com.projectprocessor.data.repository.PreferencesRepository
+import com.projectprocessor.util.FileProcessor
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.*
+import java.util.concurrent.atomic.AtomicBoolean
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val preferencesRepository = PreferencesRepository(application)
+    private val fileProcessor = FileProcessor(application)
+
+    // UI State
+    private val _config = MutableStateFlow(ProcessConfig())
+    val config: StateFlow<ProcessConfig> = _config.asStateFlow()
+
+    private val _inputUri = MutableStateFlow<Uri?>(null)
+    val inputUri: StateFlow<Uri?> = _inputUri.asStateFlow()
+
+    private val _outputDirUri = MutableStateFlow<Uri?>(null)
+    val outputDirUri: StateFlow<Uri?> = _outputDirUri.asStateFlow()
+
+    private val _processState = MutableStateFlow<ProcessState>(ProcessState.Idle)
+    val processState: StateFlow<ProcessState> = _processState.asStateFlow()
+
+    private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())
+    val logs: StateFlow<List<LogEntry>> = _logs.asStateFlow()
+
+    private val _progress = MutableStateFlow(0 to 0) // current to total
+    val progress: StateFlow<Pair<Int, Int>> = _progress.asStateFlow()
+
+    // 使用 AtomicBoolean 解决多线程可见性问题
+    private val isCancelled = AtomicBoolean(false)
+
+    init {
+        viewModelScope.launch {
+            preferencesRepository.configFlow.collect { savedConfig ->
+                _config.value = savedConfig
+            }
+        }
+    }
+
+    // Update functions
+    fun updateInputType(type: InputType) {
+        _config.update { it.copy(inputType = type) }
+        saveConfig()
+    }
+
+    fun updateInputUri(uri: Uri?) {
+        _inputUri.value = uri
+        if (uri != null) {
+            val path = uri.lastPathSegment ?: ""
+            _config.update { it.copy(inputPath = path) }
+            if (_config.value.autoProcess && _outputDirUri.value != null) {
+                startProcess()
+            }
+        }
+        saveConfig()
+    }
+
+    fun updateOutputDirUri(uri: Uri?) {
+        _outputDirUri.value = uri
+        if (uri != null) {
+            _config.update { it.copy(outputDir = uri.toString()) }
+        }
+        saveConfig()
+    }
+
+    fun updateSplitMb(mb: Int) {
+        _config.update { it.copy(splitMb = mb) }
+        saveConfig()
+    }
+
+    fun updateProcessCode(enabled: Boolean) {
+        _config.update { it.copy(processCode = enabled) }
+        saveConfig()
+    }
+
+    fun updateProcessXml(enabled: Boolean) {
+        _config.update { it.copy(processXml = enabled) }
+        saveConfig()
+    }
+
+    fun updateXmlMode(mode: XmlMode) {
+        _config.update { it.copy(xmlMode = mode) }
+        saveConfig()
+    }
+
+    fun updateProcessPdf(enabled: Boolean) {
+        _config.update { it.copy(processPdf = enabled) }
+        saveConfig()
+    }
+
+    fun updateProcessWord(enabled: Boolean) {
+        _config.update { it.copy(processWord = enabled) }
+        saveConfig()
+    }
+
+    fun updateUseOcr(enabled: Boolean) {
+        _config.update { it.copy(useOcr = enabled) }
+        saveConfig()
+    }
+
+    fun updateCustomExts(exts: String) {
+        _config.update { it.copy(customExts = exts) }
+        saveConfig()
+    }
+
+    fun updateAutoProcess(enabled: Boolean) {
+        _config.update { it.copy(autoProcess = enabled) }
+        saveConfig()
+    }
+
+    // Processing
+    fun startProcess() {
+        if (_processState.value == ProcessState.Processing) return
+
+        val input = _inputUri.value
+        val output = _outputDirUri.value
+
+        if (input == null) {
+            addLog("请先选择输入源", LogType.WARNING)
+            _processState.value = ProcessState.Error("请先选择输入源")
+            return
+        }
+
+        if (output == null) {
+            addLog("请先选择输出目录", LogType.WARNING)
+            _processState.value = ProcessState.Error("请先选择输出目录")
+            return
+        }
+
+        // 重置取消标志
+        isCancelled.set(false)
+        _processState.value = ProcessState.Processing
+        _progress.value = 0 to 0
+        addLog("开始处理...")
+
+        viewModelScope.launch {
+            try {
+                val result = fileProcessor.process(
+                    config = _config.value,
+                    inputUri = input,
+                    outputDirUri = output,
+                    callback = object : FileProcessor.ProgressCallback {
+                        override fun onLog(message: String, type: LogType) {
+                            addLog(message, type)
+                        }
+
+                        override fun onProgress(current: Int, total: Int) {
+                            _progress.value = current to total
+                        }
+
+                        override fun isCancelled(): Boolean = isCancelled.get()
+                    }
+                )
+
+                if (isCancelled.get()) {
+                    addLog("处理已取消", LogType.WARNING)
+                    _processState.value = ProcessState.Idle
+                } else {
+                    result.fold(
+                        onSuccess = { outputPath ->
+                            _processState.value = ProcessState.Success(
+                                outputPath = outputPath,
+                                stats = ProcessStats()
+                            )
+                            addLog("处理成功完成！", LogType.SUCCESS)
+                        },
+                        onFailure = { error ->
+                            _processState.value = ProcessState.Error(error.message ?: "未知错误")
+                            addLog("处理失败: ${error.message}", LogType.ERROR)
+                        }
+                    )
+                }
+            } catch (e: Exception) {
+                _processState.value = ProcessState.Error(e.message ?: "未知错误")
+                addLog("处理异常: ${e.message}", LogType.ERROR)
+            }
+        }
+    }
+
+    fun stopProcess() {
+        isCancelled.set(true)
+        addLog("正在停止...", LogType.WARNING)
+    }
+
+    fun clearLogs() {
+        _logs.value = emptyList()
+    }
+
+    fun resetState() {
+        _processState.value = ProcessState.Idle
+        _progress.value = 0 to 0
+    }
+
+    /**
+     * 打开输出文件夹
+     */
+    fun openOutputFolder() {
+        val outputUri = _outputDirUri.value ?: return
+        try {
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(outputUri, "resource/folder")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            getApplication<Application>().startActivity(intent)
+        } catch (e: Exception) {
+            addLog("无法打开文件夹: ${e.message}", LogType.WARNING)
+        }
+    }
+
+    private fun addLog(message: String, type: LogType) {
+        val timestamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+        val entry = LogEntry(
+            timestamp = System.currentTimeMillis(),
+            message = "[$timestamp] $message",
+            type = type
+        )
+        _logs.update { it + entry }
+    }
+
+    private fun saveConfig() {
+        viewModelScope.launch {
+            try {
+                preferencesRepository.saveConfig(_config.value)
+            } catch (e: Exception) {
+                // 配置保存失败不影响主流程
+            }
+        }
+    }
+}
+```
+
+## 文件: AndroidProjectProcessor/build.gradle.kts
+```kts
+plugins {
+    id("com.android.application") version "8.2.0" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.20" apply false
+}
+```
+
+## 文件: AndroidProjectProcessor/settings.gradle.kts
+```kts
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "ProjectProcessor"
+include(":app")
+```
+
+## 文件: user_input_files/files2txt.py
+```py
+#!/usr/bin/env python3
+"""
+项目代码处理器（Android XML 优化版 - 防覆盖增强）
+- 输出文件名为 <项目名>-AI.txt，若已存在则自动添加序号（如 _01, _02...）
+- 输入输出目录自动同步
+- 代码、XML、PDF、Word 分别控制，默认仅代码勾选
+- XML 支持三种提取模式：默认、Layout 模式、全部模式
+- 自定义扩展名（逗号分隔）自动处理
+- 自动处理与记忆功能
+"""
+
+import os
+import sys
+import zipfile
+import threading
+import time
+import subprocess
+import json
+from pathlib import Path
+import tkinter as tk
+from tkinter import filedialog, messagebox, scrolledtext, ttk
+
+# 第三方库（可选）
+try:
+    import PyPDF2
+except ImportError:
+    PyPDF2 = None
+try:
+    import docx
+except ImportError:
+    docx = None
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+try:
+    import pytesseract
+except ImportError:
+    pytesseract = None
+try:
+    from pdf2image import convert_from_path
+except ImportError:
+    convert_from_path = None
+
+# 文件扩展名
+CODE_EXTENSIONS = {
+    '.java', '.kt', '.kts', '.ets', '.c', '.h', '.cpp', '.cc', '.cxx', '.hpp', '.hxx',
+    '.py', '.js', '.ts', '.go', '.rs', '.swift', '.rb', '.php', '.sql'
+}
+XML_EXTENSIONS = {'.xml'}
+PDF_EXTENSIONS = {'.pdf'}
+WORD_EXTENSIONS = {'.doc', '.docx'}
+
+CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "project_processor_config.json")
+
+# ---------- 工具类 ----------
+class SplitFileWriter:
+    """自动分卷写入文本文件"""
+    def __init__(self, base_path, max_bytes):
+        self.base_path = base_path
+        self.max_bytes = max_bytes
+        self.part = 1
+        self.current_file = None
+        self.current_size = 0
+        self._open_new_file()
+
+    def _open_new_file(self):
+        if self.current_file:
+            self.current_file.close()
+        if self.part == 1:
+            filename = self.base_path
+        else:
+            base, ext = os.path.splitext(self.base_path)
+            filename = f"{base}_part{self.part}{ext}"
+        self.current_file = open(filename, 'w', encoding='utf-8')
+        self.current_size = 0
+
+    def _check_rotate(self, additional_bytes):
+        if self.current_size + additional_bytes > self.max_bytes and self.max_bytes > 0:
+            self.part += 1
+            self._open_new_file()
+
+    def write(self, data):
+        bytes_len = len(data.encode('utf-8'))
+        self._check_rotate(bytes_len)
+        self.current_file.write(data)
+        self.current_file.flush()
+        self.current_size += bytes_len
+
+    def close(self):
+        if self.current_file:
+            self.current_file.close()
+
+def get_unique_filepath(filepath):
+    """
+    若文件已存在，返回带序号的新路径，如 file_01.txt, file_02.txt ...
+    同时避免与已有分卷文件产生潜在冲突（只检查主文件是否存在）。
+    """
+    if not os.path.exists(filepath):
+        return filepath
+    base, ext = os.path.splitext(filepath)
+    counter = 1
+    while True:
+        new_path = f"{base}_{counter:02d}{ext}"
+        if not os.path.exists(new_path):
+            return new_path
+        counter += 1
+
+def get_tree_structure(file_list):
+    """从文件列表生成目录树"""
+    if not file_list:
+        return "(empty)"
+    tree = {}
+    for path in file_list:
+        parts = path.split('/')
+        node = tree
+        for part in parts:
+            node = node.setdefault(part, {})
+    lines = []
+    def walk(node, indent=''):
+        items = sorted(node.items())
+        for i, (name, child) in enumerate(items):
+            is_last = (i == len(items)-1)
+            prefix = '└── ' if is_last else '├── '
+            lines.append(f"{indent}{prefix}{name}")
+            if child:
+                walk(child, indent + ('    ' if is_last else '│   '))
+    walk(tree)
+    return '\n'.join(lines)
+
+def safe_read_text(zip_file, info):
+    """从ZIP安全读取文本"""
+    try:
+        with zip_file.open(info) as f:
+            return f.read().decode('utf-8')
+    except UnicodeDecodeError:
+        with zip_file.open(info) as f:
+            return f.read().decode('latin-1', errors='replace')
+
+def extract_pdf_text(pdf_path, use_ocr=False):
+    """提取PDF文本，可选OCR"""
+    text = ""
+    if not use_ocr and PyPDF2:
+        try:
+            with open(pdf_path, 'rb') as f:
+                reader = PyPDF2.PdfReader(f)
+                for page in reader.pages:
+                    page_text = page.extract_text()
+                    if page_text:
+                        text += page_text + "\n"
+            return text
+        except Exception as e:
+            text = f"[PDF提取错误: {e}]\n"
+            if use_ocr and pytesseract and convert_from_path:
+                use_ocr = True
+            else:
+                return text
+    if use_ocr and pytesseract and convert_from_path:
+        try:
+            images = convert_from_path(pdf_path)
+            for i, img in enumerate(images):
+                ocr_text = pytesseract.image_to_string(img, lang='chi_sim+eng')
+                text += f"[页面 {i+1}]\n{ocr_text}\n"
+        except Exception as e:
+            text += f"[OCR错误: {e}]\n"
+    elif use_ocr:
+        text += "[OCR不可用，请安装pytesseract和pdf2image]\n"
+    return text
+
+def extract_word_text(doc_path, use_ocr=False):
+    """提取Word文本，可选OCR图片"""
+    text = ""
+    if docx:
+        try:
+            doc = docx.Document(doc_path)
+            for para in doc.paragraphs:
+                text += para.text + "\n"
+            if use_ocr and pytesseract:
+                for rel in doc.part.rels.values():
+                    if "image" in rel.target_ref:
+                        try:
+                            image_data = rel.target_part.blob
+                            from io import BytesIO
+                            img = Image.open(BytesIO(image_data))
+                            ocr_text = pytesseract.image_to_string(img, lang='chi_sim+eng')
+                            text += f"[图片OCR:]\n{ocr_text}\n"
+                        except:
+                            pass
+            return text
+        except Exception as e:
+            return f"[Word提取错误: {e}]\n"
+    else:
+        return "[python-docx未安装，无法处理Word文件]\n"
+
+# ---------- XML 模式判断函数 ----------
+def is_default_xml(path):
+    """判断是否为默认的两个关键 XML 文件（不区分大小写）"""
+    path_lower = path.lower()
+    if path_lower.endswith('androidmanifest.xml'):
+        return True
+    if path_lower.endswith('activity_main.xml'):
+        return True
+    return False
+
+def is_layout_xml(path):
+    """判断是否位于 res/layout/ 目录下（不区分大小写）"""
+    path_lower = path.lower()
+    return '/res/layout/' in path_lower or '\\res\\layout\\' in path_lower
+
+def filter_xml_files(xml_files, xml_mode):
+    """根据模式过滤 XML 文件列表"""
+    if xml_mode == 'default':
+        return [f for f in xml_files if is_default_xml(f)]
+    elif xml_mode == 'layout':
+        return [f for f in xml_files if is_layout_xml(f) or is_default_xml(f)]
+    else:  # 'all'
+        return xml_files
+
+def process_input(input_path, output_dir, max_bytes,
+                  process_code, process_xml, xml_mode,
+                  process_pdf, process_word, use_ocr,
+                  custom_exts, log_callback, progress_callback, stop_flag):
+    """主处理函数（后台线程）"""
+    try:
+        # 判断输入类型
+        is_zip = False
+        if os.path.isfile(input_path) and input_path.lower().endswith('.zip'):
+            is_zip = True
+            zip_file = zipfile.ZipFile(input_path, 'r')
+            entries = [info for info in zip_file.infolist() if not info.is_dir()]
+            file_paths = [info.filename for info in entries]
+        else:
+            # 目录
+            file_paths = []
+            for root, dirs, files in os.walk(input_path):
+                for f in files:
+                    rel_path = os.path.relpath(os.path.join(root, f), input_path)
+                    file_paths.append(rel_path)
+            entries = None
+
+        if not file_paths:
+            log_callback("输入为空")
+            return
+
+        # 分类
+        code_files = []
+        xml_files = []
+        pdf_files = []
+        word_files = []
+        custom_files = []
+        for path in file_paths:
+            ext = os.path.splitext(path)[1].lower()
+            if process_code and ext in CODE_EXTENSIONS:
+                code_files.append(path)
+            elif process_xml and ext in XML_EXTENSIONS:
+                xml_files.append(path)
+            elif process_pdf and ext in PDF_EXTENSIONS:
+                pdf_files.append(path)
+            elif process_word and ext in WORD_EXTENSIONS:
+                word_files.append(path)
+            elif custom_exts and ext in custom_exts:
+                custom_files.append(path)
+
+        # 应用 XML 模式过滤
+        xml_files = filter_xml_files(xml_files, xml_mode)
+
+        all_files = code_files + xml_files + pdf_files + word_files + custom_files
+        if not all_files:
+            log_callback("没有符合条件的文件")
+            return
+
+        log_callback(f"扫描完成: 代码{len(code_files)}个, XML{len(xml_files)}个, PDF{len(pdf_files)}个, Word{len(word_files)}个, 自定义{len(custom_files)}个")
+
+        # 生成目录树
+        tree_str = get_tree_structure(file_paths)
+
+        # 输出文件基础名（<项目名>-AI.txt）-> 防重名处理
+        base_name = os.path.splitext(os.path.basename(input_path))[0] or "project"
+        tentative_path = os.path.join(output_dir, f"{base_name}-AI.txt")
+        output_base = get_unique_filepath(tentative_path)   # 避免覆盖
+        log_callback(f"输出文件将保存为: {output_base}")
+
+        # 写入器
+        writer = SplitFileWriter(output_base, max_bytes)
+
+        # 写入目录树
+        writer.write("=" * 80 + "\n")
+        writer.write("项目目录树\n")
+        writer.write("=" * 80 + "\n\n")
+        writer.write(tree_str)
+        writer.write("\n\n")
+
+        def write_section(title, file_list, reader_func, lang_hint='text'):
+            if not file_list:
+                return
+            writer.write("=" * 80 + "\n")
+            writer.write(title + "\n")
+            writer.write("=" * 80 + "\n\n")
+            for idx, path in enumerate(file_list):
+                if stop_flag.is_set():
+                    log_callback("处理已停止")
+                    writer.close()
+                    return
+                progress_callback(idx+1, len(file_list))
+                log_callback(f"处理: {path}")
+                writer.write(f"## 文件: {path}\n")
+                ext = os.path.splitext(path)[1].lower()
+                lang = ext[1:] if ext else lang_hint
+                if lang in ('pdf', 'doc', 'docx'):
+                    lang = 'text'
+                writer.write(f"```{lang}\n")
+                content = reader_func(path)
+                writer.write(content)
+                if not content.endswith('\n'):
+                    writer.write('\n')
+                writer.write("```\n\n")
+
+        # 代码文件
+        if code_files:
+            def read_code(path):
+                if is_zip:
+                    entry = next((e for e in entries if e.filename == path), None)
+                    if entry:
+                        return safe_read_text(zip_file, entry)
+                else:
+                    full = os.path.join(input_path, path)
+                    try:
+                        with open(full, 'r', encoding='utf-8') as f:
+                            return f.read()
+                    except UnicodeDecodeError:
+                        with open(full, 'r', encoding='latin-1', errors='replace') as f:
+                            return f.read()
+                return "[无法读取]"
+            write_section("代码文件内容", code_files, read_code)
+
+        # XML 文件
+        if xml_files:
+            def read_xml(path):
+                if is_zip:
+                    entry = next((e for e in entries if e.filename == path), None)
+                    if entry:
+                        return safe_read_text(zip_file, entry)
+                else:
+                    full = os.path.join(input_path, path)
+                    try:
+                        with open(full, 'r', encoding='utf-8') as f:
+                            return f.read()
+                    except:
+                        return "[读取错误]"
+                return "[无法读取]"
+            write_section("XML文件内容", xml_files, read_xml, 'xml')
+
+        # PDF文件
+        if pdf_files:
+            def read_pdf(path):
+                if is_zip:
+                    entry = next((e for e in entries if e.filename == path), None)
+                    if entry:
+                        import tempfile
+                        with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as tmp:
+                            tmp.write(zip_file.read(entry))
+                            tmp_path = tmp.name
+                        text = extract_pdf_text(tmp_path, use_ocr)
+                        os.unlink(tmp_path)
+                        return text
+                else:
+                    full = os.path.join(input_path, path)
+                    return extract_pdf_text(full, use_ocr)
+                return "[无法读取PDF]"
+            write_section("PDF文件内容", pdf_files, read_pdf)
+
+        # Word文件
+        if word_files:
+            def read_word(path):
+                if is_zip:
+                    entry = next((e for e in entries if e.filename == path), None)
+                    if entry:
+                        import tempfile
+                        with tempfile.NamedTemporaryFile(suffix='.docx', delete=False) as tmp:
+                            tmp.write(zip_file.read(entry))
+                            tmp_path = tmp.name
+                        text = extract_word_text(tmp_path, use_ocr)
+                        os.unlink(tmp_path)
+                        return text
+                else:
+                    full = os.path.join(input_path, path)
+                    return extract_word_text(full, use_ocr)
+                return "[无法读取Word]"
+            write_section("Word文件内容", word_files, read_word)
+
+        # 自定义扩展名文件
+        if custom_files:
+            def read_custom(path):
+                if is_zip:
+                    entry = next((e for e in entries if e.filename == path), None)
+                    if entry:
+                        return safe_read_text(zip_file, entry)
+                else:
+                    full = os.path.join(input_path, path)
+                    try:
+                        with open(full, 'r', encoding='utf-8') as f:
+                            return f.read()
+                    except UnicodeDecodeError:
+                        with open(full, 'r', encoding='latin-1', errors='replace') as f:
+                            return f.read()
+                return "[无法读取]"
+            write_section("自定义文件内容", custom_files, read_custom)
+
+        writer.close()
+        log_callback(f"处理完成！输出文件: {output_base}" + (f" (及分卷)" if writer.part > 1 else ""))
+        return output_dir
+
+    except Exception as e:
+        log_callback(f"错误: {e}")
+        import traceback
+        traceback.print_exc()
+        return None
+    finally:
+        if is_zip and 'zip_file' in locals():
+            zip_file.close()
+
+# ---------- GUI 应用 ----------
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("项目代码处理器 - Android XML 优化版")
+        self.geometry("780x720")
+        self.resizable(True, True)
+
+        # 变量
+        self.input_type = tk.StringVar(value="zip")
+        self.input_path = tk.StringVar()
+        self.output_dir = tk.StringVar(value=os.path.dirname(os.path.abspath(__file__)))
+        self.split_mb = tk.IntVar(value=10)
+        self.process_code = tk.BooleanVar(value=True)
+        self.process_xml = tk.BooleanVar(value=False)
+        self.xml_mode = tk.StringVar(value="default")
+        self.process_pdf = tk.BooleanVar(value=False)
+        self.process_word = tk.BooleanVar(value=False)
+        self.use_ocr = tk.BooleanVar(value=False)
+        self.custom_exts = tk.StringVar()
+        self.auto_process = tk.BooleanVar(value=True)
+
+        self.stop_flag = threading.Event()
+        self.thread = None
+        self.processing = False
+
+        # 加载配置
+        self.load_config()
+
+        # 创建界面
+        self.create_widgets()
+        self.update_idletasks()
+
+    def create_widgets(self):
+        # 输入区域
+        frame_input = tk.LabelFrame(self, text="输入源", padx=5, pady=5)
+        frame_input.pack(fill='x', padx=10, pady=5)
+
+        type_frame = tk.Frame(frame_input)
+        type_frame.pack(fill='x', pady=2)
+        tk.Radiobutton(type_frame, text="ZIP 文件", variable=self.input_type, value="zip").pack(side='left', padx=5)
+        tk.Radiobutton(type_frame, text="文件夹", variable=self.input_type, value="dir").pack(side='left', padx=5)
+
+        path_frame = tk.Frame(frame_input)
+        path_frame.pack(fill='x', pady=2)
+        self.input_entry = tk.Entry(path_frame, textvariable=self.input_path, width=50)
+        self.input_entry.pack(side='left', fill='x', expand=True)
+        tk.Button(path_frame, text="浏览...", command=self.browse_input).pack(side='right', padx=5)
+
+        # 输出目录
+        frame_output = tk.LabelFrame(self, text="输出目录", padx=5, pady=5)
+        frame_output.pack(fill='x', padx=10, pady=5)
+        self.output_entry = tk.Entry(frame_output, textvariable=self.output_dir, width=50)
+        self.output_entry.pack(side='left', fill='x', expand=True)
+        tk.Button(frame_output, text="浏览...", command=self.browse_output).pack(side='right', padx=5)
+
+        # 分割大小滑块
+        frame_split = tk.LabelFrame(self, text="单个文件大小限制 (MB, 0=不分割)", padx=5, pady=5)
+        frame_split.pack(fill='x', padx=10, pady=5)
+        self.split_slider = tk.Scale(frame_split, from_=0, to=100, orient='horizontal', variable=self.split_mb, length=300)
+        self.split_slider.pack(side='left', fill='x', expand=True)
+        self.split_label = tk.Label(frame_split, text="10 MB")
+        self.split_label.pack(side='right', padx=5)
+        self.split_mb.trace_add('write', lambda *a: self.split_label.config(text=f"{self.split_mb.get()} MB"))
+
+        # 处理选项
+        frame_options = tk.LabelFrame(self, text="处理选项", padx=5, pady=5)
+        frame_options.pack(fill='x', padx=10, pady=5)
+
+        row1 = tk.Frame(frame_options)
+        row1.pack(fill='x', pady=2)
+        tk.Checkbutton(row1, text="代码文件", variable=self.process_code).pack(side='left', padx=5)
+        xml_frame = tk.Frame(row1)
+        xml_frame.pack(side='left', padx=5)
+        tk.Checkbutton(xml_frame, text="XML文件", variable=self.process_xml).pack(side='left')
+        self.xml_mode_combo = ttk.Combobox(xml_frame, textvariable=self.xml_mode, values=("default", "layout", "all"),
+                                           state="readonly", width=8)
+        self.xml_mode_combo.pack(side='left', padx=5)
+        self.xml_mode_label = tk.Label(row1, text="", fg="gray", font=("Arial", 8))
+        self.xml_mode_label.pack(side='left', padx=5)
+        self.update_xml_mode_label()
+        self.xml_mode.trace_add('write', lambda *a: self.update_xml_mode_label())
+
+        tk.Checkbutton(row1, text="PDF文件", variable=self.process_pdf).pack(side='left', padx=5)
+        tk.Checkbutton(row1, text="Word文件", variable=self.process_word).pack(side='left', padx=5)
+
+        row2 = tk.Frame(frame_options)
+        row2.pack(fill='x', pady=2)
+        tk.Checkbutton(row2, text="启用OCR (图片文字识别)", variable=self.use_ocr).pack(side='left', padx=5)
+        tk.Label(row2, text="自定义扩展名 (逗号分隔，例如 .yml,.toml):").pack(side='left', padx=5)
+        tk.Entry(row2, textvariable=self.custom_exts, width=30).pack(side='left', padx=5)
+
+        # 控制按钮
+        frame_control = tk.Frame(self)
+        frame_control.pack(fill='x', padx=10, pady=5)
+        self.auto_cb = tk.Checkbutton(frame_control, text="自动处理 (选择输入后立即开始)", variable=self.auto_process)
+        self.auto_cb.pack(side='left', padx=5)
+        self.start_btn = tk.Button(frame_control, text="▶ 开始处理", command=self.start_process, width=12)
+        self.start_btn.pack(side='left', padx=5)
+        self.stop_btn = tk.Button(frame_control, text="⏹ 停止", command=self.stop_process, state='disabled', width=12)
+        self.stop_btn.pack(side='left', padx=5)
+        self.clear_btn = tk.Button(frame_control, text="🗑 清空日志", command=self.clear_log, width=12)
+        self.clear_btn.pack(side='left', padx=5)
+
+        # 进度条和状态
+        frame_progress = tk.Frame(self)
+        frame_progress.pack(fill='x', padx=10, pady=5)
+        self.progress_bar = ttk.Progressbar(frame_progress, orient='horizontal', length=400, mode='determinate')
+        self.progress_bar.pack(side='left', fill='x', expand=True)
+        self.status_label = tk.Label(frame_progress, text="就绪", width=15)
+        self.status_label.pack(side='right', padx=5)
+        self.detail_label = tk.Label(self, text="")
+        self.detail_label.pack(padx=10)
+
+        # 日志区域
+        log_frame = tk.LabelFrame(self, text="日志", padx=5, pady=5)
+        log_frame.pack(fill='both', expand=True, padx=10, pady=5)
+        self.log_text = scrolledtext.ScrolledText(log_frame, height=12, state='normal')
+        self.log_text.pack(fill='both', expand=True)
+
+        self.update_ui_state()
+        self.protocol("WM_DELETE_WINDOW", self.on_closing)
+
+    def update_xml_mode_label(self):
+        mode = self.xml_mode.get()
+        texts = {
+            "default": "仅 activity_main.xml + AndroidManifest.xml",
+            "layout": "res/layout/ 下全部 XML + 默认文件",
+            "all": "项目中所有 .xml 文件"
+        }
+        self.xml_mode_label.config(text=texts.get(mode, ""))
+
+    def browse_input(self):
+        if self.processing:
+            messagebox.showinfo("提示", "正在处理中，请稍后...")
+            return
+        if self.input_type.get() == "zip":
+            path = filedialog.askopenfilename(filetypes=[("ZIP files", "*.zip")])
+        else:
+            path = filedialog.askdirectory()
+        if path:
+            self.input_path.set(path)
+            if self.input_type.get() == "zip":
+                new_output = os.path.dirname(path)
+            else:
+                new_output = path
+            self.output_dir.set(new_output)
+            if self.auto_process.get():
+                self.start_process()
+
+    def browse_output(self):
+        path = filedialog.askdirectory()
+        if path:
+            self.output_dir.set(path)
+
+    def log(self, msg):
+        timestamp = time.strftime("[%H:%M:%S]")
+        self.log_text.insert('end', f"{timestamp} {msg}\n")
+        self.log_text.see('end')
+        self.update_idletasks()
+
+    def clear_log(self):
+        self.log_text.delete(1.0, 'end')
+
+    def update_progress(self, current, total):
+        percent = int(current * 100 / total) if total > 0 else 0
+        self.progress_bar['value'] = percent
+        self.detail_label.config(text=f"文件: {current}/{total}")
+        self.update_idletasks()
+
+    def update_ui_state(self):
+        if self.processing:
+            self.start_btn.config(state='disabled')
+            self.stop_btn.config(state='normal')
+            self.input_entry.config(state='readonly')
+            self.output_entry.config(state='readonly')
+        else:
+            self.start_btn.config(state='normal')
+            self.stop_btn.config(state='disabled')
+            self.input_entry.config(state='normal')
+            self.output_entry.config(state='normal')
+
+    def start_process(self):
+        if self.processing:
+            return
+        input_path = self.input_path.get().strip()
+        if not input_path:
+            messagebox.showwarning("警告", "请先选择输入源")
+            return
+        output_dir = self.output_dir.get().strip()
+        if not output_dir:
+            output_dir = os.path.dirname(os.path.abspath(__file__))
+            self.output_dir.set(output_dir)
+        if not os.path.exists(input_path):
+            messagebox.showerror("错误", "输入路径不存在")
+            return
+
+        max_bytes = self.split_mb.get() * 1024 * 1024 if self.split_mb.get() > 0 else 0
+        custom_exts_str = self.custom_exts.get().strip()
+        custom_exts = set()
+        if custom_exts_str:
+            for ext in custom_exts_str.split(','):
+                ext = ext.strip().lower()
+                if ext and ext.startswith('.'):
+                    custom_exts.add(ext)
+                elif ext and not ext.startswith('.'):
+                    custom_exts.add('.' + ext)
+
+        self.stop_flag.clear()
+        self.processing = True
+        self.update_ui_state()
+        self.progress_bar['value'] = 0
+        self.detail_label.config(text="")
+        self.log("开始处理...")
+
+        self.thread = threading.Thread(
+            target=self.process_worker,
+            args=(input_path, output_dir, max_bytes, custom_exts),
+            daemon=True
+        )
+        self.thread.start()
+        self.after(100, self.check_thread)
+
+    def process_worker(self, input_path, output_dir, max_bytes, custom_exts):
+        result_dir = process_input(
+            input_path, output_dir, max_bytes,
+            self.process_code.get(), self.process_xml.get(), self.xml_mode.get(),
+            self.process_pdf.get(), self.process_word.get(),
+            self.use_ocr.get(),
+            custom_exts,
+            self.log, self.update_progress, self.stop_flag
+        )
+        if result_dir and not self.stop_flag.is_set():
+            self.open_folder(result_dir)
+
+    def open_folder(self, folder):
+        try:
+            if sys.platform == 'win32':
+                os.startfile(folder)
+            elif sys.platform == 'darwin':
+                subprocess.run(['open', folder])
+            else:
+                subprocess.run(['xdg-open', folder])
+        except Exception as e:
+            self.log(f"无法打开文件夹: {e}")
+
+    def check_thread(self):
+        if self.thread and self.thread.is_alive():
+            self.after(100, self.check_thread)
+        else:
+            self.processing = False
+            self.update_ui_state()
+            self.log("处理结束")
+
+    def stop_process(self):
+        self.stop_flag.set()
+        self.log("正在停止...")
+
+    def load_config(self):
+        if os.path.exists(CONFIG_FILE):
+            try:
+                with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                    cfg = json.load(f)
+                self.input_type.set(cfg.get("input_type", "zip"))
+                self.input_path.set(cfg.get("input_path", ""))
+                self.output_dir.set(cfg.get("output_dir", os.path.dirname(os.path.abspath(__file__))))
+                self.split_mb.set(cfg.get("split_mb", 10))
+                self.process_code.set(cfg.get("process_code", True))
+                self.process_xml.set(cfg.get("process_xml", False))
+                self.xml_mode.set(cfg.get("xml_mode", "default"))
+                self.process_pdf.set(cfg.get("process_pdf", False))
+                self.process_word.set(cfg.get("process_word", False))
+                self.use_ocr.set(cfg.get("use_ocr", False))
+                self.custom_exts.set(cfg.get("custom_exts", ""))
+                self.auto_process.set(cfg.get("auto_process", True))
+            except Exception as e:
+                print(f"加载配置失败: {e}")
+
+    def save_config(self):
+        cfg = {
+            "input_type": self.input_type.get(),
+            "input_path": self.input_path.get(),
+            "output_dir": self.output_dir.get(),
+            "split_mb": self.split_mb.get(),
+            "process_code": self.process_code.get(),
+            "process_xml": self.process_xml.get(),
+            "xml_mode": self.xml_mode.get(),
+            "process_pdf": self.process_pdf.get(),
+            "process_word": self.process_word.get(),
+            "use_ocr": self.use_ocr.get(),
+            "custom_exts": self.custom_exts.get(),
+            "auto_process": self.auto_process.get(),
+        }
+        try:
+            with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+                json.dump(cfg, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            print(f"保存配置失败: {e}")
+
+    def on_closing(self):
+        self.save_config()
+        self.destroy()
+
+if __name__ == "__main__":
+    app = App()
+    app.mainloop()
+```
+
+================================================================================
+自定义文件内容
+================================================================================
+
+## 文件: AndroidProjectProcessor/app/src/main/AndroidManifest.xml
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ProjectProcessor">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.ProjectProcessor">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/res/drawable/ic_launcher_foreground.xml
+```xml
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108"
+    android:tint="#FFFFFF">
+    <group android:scaleX="0.5"
+        android:scaleY="0.5"
+        android:translateX="27"
+        android:translateY="27">
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M14,2H6c-1.1,0 -1.99,0.9 -1.99,2L4,20c0,1.1 0.89,2 1.99,2H18c1.1,0 2,-0.9 2,-2V8l-6,-6zM6,20V4h7v5h5v11H6z"/>
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M8,12h8v2H8z"/>
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M8,16h5v2H8z"/>
+    </group>
+</vector>
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/res/values/colors.xml
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#6650A4</color>
+</resources>
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/res/values/strings.xml
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">项目代码处理器</string>
+</resources>
+```
+
+## 文件: AndroidProjectProcessor/app/src/main/res/values/themes.xml
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ProjectProcessor" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
+```
+
