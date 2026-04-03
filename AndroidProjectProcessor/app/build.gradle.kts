@@ -88,14 +88,7 @@ dependencies {
     // DocumentFile for SAF folder access
     implementation("androidx.documentfile:documentfile:1.0.1")
 
-    // PDF extraction - pdfbox-android (lightweight)
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
-    // Word extraction - docx4j (lightweight subset for text extraction)
-    implementation("org.docx4j:docx4j-core:11.4.11") {
-        exclude(group = "org.slf4j")
-        exclude(group = "com.fasterxml.jackson")
-    }
 
     // Debug
     debugImplementation("androidx.compose.ui:ui-tooling")

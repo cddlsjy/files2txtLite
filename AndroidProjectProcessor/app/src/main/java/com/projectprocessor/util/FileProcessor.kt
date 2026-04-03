@@ -4,12 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import com.projectprocessor.data.model.*
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import com.tom_roush.pdfbox.pdmodel.PDDocument
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import org.docx4j.openpackaging.packages.WordprocessingMLPackage
 import java.io.*
 import java.util.zip.ZipInputStream
 
@@ -107,12 +104,7 @@ class FileProcessor(private val context: Context) {
         callback: ProgressCallback
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            // Initialize PDF library
-            try {
-                PDFBoxResourceLoader.init(context)
-            } catch (e: Exception) {
-                callback.onLog("PDF库初始化: ${e.message}", LogType.WARNING)
-            }
+
 
             callback.onLog("开始处理...")
 
@@ -204,17 +196,17 @@ class FileProcessor(private val context: Context) {
                 }
             }
 
-            // 写入 PDF 文件（实际提取）
+            // 写入 PDF 文件（禁用提示）
             if (pdfFiles.isNotEmpty()) {
-                writeSection(writer, "PDF文件内容", pdfFiles, zipContentCache, isZip, inputUri, callback) { path ->
-                    extractPdfText(path, zipContentCache, isZip, inputUri, config.useOcr)
+                writeSection(writer, "PDF文件内容", pdfFiles, zipContentCache, isZip, inputUri, callback) {
+                    "[PDF 处理已禁用，请重新编译包含 PDF 支持的版本]"
                 }
             }
 
-            // 写入 Word 文件（实际提取）
+            // 写入 Word 文件（禁用提示）
             if (wordFiles.isNotEmpty()) {
-                writeSection(writer, "Word文件内容", wordFiles, zipContentCache, isZip, inputUri, callback) { path ->
-                    extractWordText(path, zipContentCache, isZip, inputUri, config.useOcr)
+                writeSection(writer, "Word文件内容", wordFiles, zipContentCache, isZip, inputUri, callback) {
+                    "[Word 处理已禁用，请重新编译包含 Word 支持的版本]"
                 }
             }
 
@@ -316,140 +308,7 @@ class FileProcessor(private val context: Context) {
         }
     }
 
-    /**
-     * 从 ZIP 读取 PDF 文件（提取文本）
-     */
-    private suspend fun extractPdfText(
-        path: String,
-        cache: Map<String, ByteArray>,
-        isZip: Boolean,
-        zipUri: Uri,
-        useOcr: Boolean
-    ): String = withContext(Dispatchers.IO) {
-        try {
-            val tempFile = File.createTempFile("pdf_", ".pdf")
-            tempFile.deleteOnExit()
 
-            if (isZip) {
-                val content = cache[path]
-                if (content != null) {
-                    tempFile.writeBytes(content)
-                } else {
-                    return@withContext "[无法读取PDF内容]"
-                }
-            } else {
-                val fileUri = Uri.withAppendedPath(zipUri, path)
-                val inputStream = context.contentResolver.openInputStream(fileUri)
-                    ?: return@withContext "[无法读取PDF文件]"
-                tempFile.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
-                inputStream.close()
-            }
-
-            return@withContext extractPdfFromFile(tempFile, useOcr)
-        } catch (e: Exception) {
-            "[PDF提取错误: ${e.message}]"
-        }
-    }
-
-    /**
-     * 从文件提取 PDF 文本
-     */
-    private fun extractPdfFromFile(file: File, useOcr: Boolean): String {
-        return try {
-            PDDocument.load(file).use { document ->
-                val textStripper = com.tom_roush.pdfbox.text.PDFTextStripper()
-                val text = textStripper.getText(document)
-                text.ifEmpty {
-                    if (useOcr) "[PDF无文本内容，OCR需要Tesseract引擎]" else "[PDF无文本内容]"
-                }
-            }
-        } catch (e: Exception) {
-            "[PDF解析错误: ${e.message}]"
-        }
-    }
-
-    /**
-     * 从 ZIP 读取 Word 文件（提取文本）
-     */
-    private suspend fun extractWordText(
-        path: String,
-        cache: Map<String, ByteArray>,
-        isZip: Boolean,
-        zipUri: Uri,
-        useOcr: Boolean
-    ): String = withContext(Dispatchers.IO) {
-        try {
-            val tempFile = File.createTempFile("doc_", ".docx")
-            tempFile.deleteOnExit()
-
-            if (isZip) {
-                val content = cache[path]
-                if (content != null) {
-                    tempFile.writeBytes(content)
-                } else {
-                    return@withContext "[无法读取Word内容]"
-                }
-            } else {
-                val fileUri = Uri.withAppendedPath(zipUri, path)
-                val inputStream = context.contentResolver.openInputStream(fileUri)
-                    ?: return@withContext "[无法读取Word文件]"
-                tempFile.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
-                inputStream.close()
-            }
-
-            return@withContext extractWordFromFile(tempFile, useOcr)
-        } catch (e: Exception) {
-            "[Word提取错误: ${e.message}]"
-        }
-    }
-
-    /**
-     * 从文件提取 Word 文本
-     */
-    private fun extractWordFromFile(file: File, useOcr: Boolean): String {
-        return try {
-            val wordMLPackage = WordprocessingMLPackage.load(file)
-            val body = wordMLPackage.mainDocumentPart.jaxbElement.body
-
-            val textBuilder = StringBuilder()
-            body.content.forEach { element ->
-                // Extract text from paragraph elements
-                if (element is org.docx4j.wml.P) {
-                    element.content.forEach { content ->
-                        if (content is org.docx4j.wml.R) {
-                            content.content.forEach { rContent ->
-                                if (rContent is org.docx4j.wml.Text) {
-                                    textBuilder.append(rContent.value)
-                                }
-                            }
-                        }
-                    }
-                    textBuilder.append("\n")
-                }
-            }
-
-            textBuilder.toString().trim().ifEmpty { "[Word文档无文本内容]" }
-        } catch (e: Exception) {
-            // Fallback: try simple zip reading for docx
-            try {
-                val zip = java.util.zip.ZipFile(file)
-                val entry = zip.getEntry("word/document.xml")
-                if (entry != null) {
-                    val content = zip.getInputStream(entry).bufferedReader().use { it.readText() }
-                    // Simple XML text extraction
-                    val text = content.replace(Regex("<[^>]*>"), " ")
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
-                    zip.close()
-                    text.ifEmpty { "[Word文档无文本内容]" }
-                } else {
-                    "[Word解析错误: ${e.message}]"
-                }
-            } catch (e2: Exception) {
-                "[Word解析错误: ${e.message}]"
-            }
-        }
-    }
 
     private fun parseCustomExtensions(customExts: String): Set<String> {
         if (customExts.isBlank()) return emptySet()
