@@ -22,15 +22,16 @@ class PreferencesRepository(private val context: Context) {
         val OUTPUT_DIR = stringPreferencesKey("output_dir")
         val SPLIT_MB = intPreferencesKey("split_mb")
         val PROCESS_CODE = booleanPreferencesKey("process_code")
+        val PROCESS_ADVANCED = booleanPreferencesKey("process_advanced")
         val PROCESS_XML = booleanPreferencesKey("process_xml")
         val XML_MODE = stringPreferencesKey("xml_mode")
-        val PROCESS_PDF = booleanPreferencesKey("process_pdf")
-        val PROCESS_WORD = booleanPreferencesKey("process_word")
-        val USE_OCR = booleanPreferencesKey("use_ocr")
+        val XML_SUBDIRS = stringPreferencesKey("xml_subdirs")
+        val CODE_EXTRAS = stringPreferencesKey("code_extras")
         val CUSTOM_EXTS = stringPreferencesKey("custom_exts")
         val AUTO_PROCESS = booleanPreferencesKey("auto_process")
         val AUTO_OPEN_OUTPUT_DIR = booleanPreferencesKey("auto_open_output_dir")
         val AUTO_OPEN_TEXT_FILE = booleanPreferencesKey("auto_open_text_file")
+        val SEPARATE_XML_OUTPUT = booleanPreferencesKey("separate_xml_output")
     }
 
     val configFlow: Flow<ProcessConfig> = context.dataStore.data
@@ -50,22 +51,22 @@ class PreferencesRepository(private val context: Context) {
                 outputDir = preferences[PreferencesKeys.OUTPUT_DIR] ?: "",
                 splitMb = preferences[PreferencesKeys.SPLIT_MB] ?: 10,
                 processCode = preferences[PreferencesKeys.PROCESS_CODE] ?: true,
-                processXml = preferences[PreferencesKeys.PROCESS_XML] ?: false,
+                processAdvanced = preferences[PreferencesKeys.PROCESS_ADVANCED] ?: true,
+                processXml = preferences[PreferencesKeys.PROCESS_XML] ?: true,
                 xmlMode = try {
-                    XmlMode.valueOf(
-                        preferences[PreferencesKeys.XML_MODE] ?: XmlMode.DEFAULT.name
-                    )
+                    XmlMode.valueOf(preferences[PreferencesKeys.XML_MODE] ?: XmlMode.SMART.name)
                 } catch (e: IllegalArgumentException) {
-                    // 处理不存在的枚举值（如已删除的LAYOUT模式）
-                    XmlMode.DEFAULT
+                    XmlMode.SMART
                 },
-                processPdf = preferences[PreferencesKeys.PROCESS_PDF] ?: false,
-                processWord = preferences[PreferencesKeys.PROCESS_WORD] ?: false,
-                useOcr = preferences[PreferencesKeys.USE_OCR] ?: false,
+                xmlSubdirs = preferences[PreferencesKeys.XML_SUBDIRS]?.let {
+                    it.split(",").filter { s -> s.isNotEmpty() }.toSet()
+                } ?: setOf("layout", "navigation", "xml"),
+                codeExtras = preferences[PreferencesKeys.CODE_EXTRAS] ?: "",
                 customExts = preferences[PreferencesKeys.CUSTOM_EXTS] ?: "",
-                autoProcess = preferences[PreferencesKeys.AUTO_PROCESS] ?: true,
+                autoProcess = preferences[PreferencesKeys.AUTO_PROCESS] ?: false,
                 autoOpenOutputDir = preferences[PreferencesKeys.AUTO_OPEN_OUTPUT_DIR] ?: false,
-                autoOpenTextFile = preferences[PreferencesKeys.AUTO_OPEN_TEXT_FILE] ?: false
+                autoOpenTextFile = preferences[PreferencesKeys.AUTO_OPEN_TEXT_FILE] ?: false,
+                separateXmlOutput = preferences[PreferencesKeys.SEPARATE_XML_OUTPUT] ?: false
             )
         }
 
@@ -76,15 +77,16 @@ class PreferencesRepository(private val context: Context) {
             preferences[PreferencesKeys.OUTPUT_DIR] = config.outputDir
             preferences[PreferencesKeys.SPLIT_MB] = config.splitMb
             preferences[PreferencesKeys.PROCESS_CODE] = config.processCode
+            preferences[PreferencesKeys.PROCESS_ADVANCED] = config.processAdvanced
             preferences[PreferencesKeys.PROCESS_XML] = config.processXml
             preferences[PreferencesKeys.XML_MODE] = config.xmlMode.name
-            preferences[PreferencesKeys.PROCESS_PDF] = config.processPdf
-            preferences[PreferencesKeys.PROCESS_WORD] = config.processWord
-            preferences[PreferencesKeys.USE_OCR] = config.useOcr
+            preferences[PreferencesKeys.XML_SUBDIRS] = config.xmlSubdirs.joinToString(",")
+            preferences[PreferencesKeys.CODE_EXTRAS] = config.codeExtras
             preferences[PreferencesKeys.CUSTOM_EXTS] = config.customExts
             preferences[PreferencesKeys.AUTO_PROCESS] = config.autoProcess
             preferences[PreferencesKeys.AUTO_OPEN_OUTPUT_DIR] = config.autoOpenOutputDir
             preferences[PreferencesKeys.AUTO_OPEN_TEXT_FILE] = config.autoOpenTextFile
+            preferences[PreferencesKeys.SEPARATE_XML_OUTPUT] = config.separateXmlOutput
         }
     }
 }

@@ -1,175 +1,228 @@
 package com.projectprocessor.viewmodel
 
-import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
-import androidx.lifecycle.AndroidViewModel
+import android.provider.DocumentsContract
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.projectprocessor.data.model.*
 import com.projectprocessor.data.repository.PreferencesRepository
 import com.projectprocessor.util.FileProcessor
-import kotlinx.coroutines.flow.*
+import com.projectprocessor.util.FileTreeManager
+import com.projectprocessor.util.SplitFileWriter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.*
-import java.util.concurrent.atomic.AtomicBoolean
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel(private val context: Context) : ViewModel() {
 
-    private val preferencesRepository = PreferencesRepository(application)
-    private val fileProcessor = FileProcessor(application)
+    private val preferencesRepo = PreferencesRepository(context)
+    private val fileTreeManager = FileTreeManager(context)
 
-    // UI State
-    private val _config = MutableStateFlow(ProcessConfig(autoProcess = false)) // 默认关闭
-    val config: StateFlow<ProcessConfig> = _config.asStateFlow()
+    // 配置
+    private val _config = MutableStateFlow(ProcessConfig())
+    val config = _config.asStateFlow()
 
+    // 输入/输出
     private val _inputUri = MutableStateFlow<Uri?>(null)
-    val inputUri: StateFlow<Uri?> = _inputUri.asStateFlow()
+    val inputUri = _inputUri.asStateFlow()
 
     private val _outputDirUri = MutableStateFlow<Uri?>(null)
-    val outputDirUri: StateFlow<Uri?> = _outputDirUri.asStateFlow()
+    val outputDirUri = _outputDirUri.asStateFlow()
 
+    // 处理状态
     private val _processState = MutableStateFlow<ProcessState>(ProcessState.Idle)
-    val processState: StateFlow<ProcessState> = _processState.asStateFlow()
+    val processState = _processState.asStateFlow()
 
+    // 文件树
+    private val _fileTreeRoot = MutableStateFlow<FileFolder?>(null)
+    val fileTreeRoot = _fileTreeRoot.asStateFlow()
+
+    private val _selectedFile = MutableStateFlow<FileItem?>(null)
+    val selectedFile = _selectedFile.asStateFlow()
+
+    private val _previewContent = MutableStateFlow("")
+    val previewContent = _previewContent.asStateFlow()
+
+    private val _isLoadingPreview = MutableStateFlow(false)
+    val isLoadingPreview = _isLoadingPreview.asStateFlow()
+
+    // 日志
     private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())
-    val logs: StateFlow<List<LogEntry>> = _logs.asStateFlow()
+    val logs = _logs.asStateFlow()
 
-    private val _progress = MutableStateFlow(0 to 0) // current to total
-    val progress: StateFlow<Pair<Int, Int>> = _progress.asStateFlow()
-
-    private val _showSettings = MutableStateFlow(false)
-    val showSettings: StateFlow<Boolean> = _showSettings.asStateFlow()
-
-    // 使用 AtomicBoolean 解决多线程可见性问题
-    private val isCancelled = AtomicBoolean(false)
+    // 取消标志
+    private var isCancelled by mutableStateOf(false)
 
     init {
+        loadConfig()
+    }
+
+    private fun loadConfig() {
         viewModelScope.launch {
-            preferencesRepository.configFlow.collect { savedConfig ->
-                _config.value = savedConfig
+            preferencesRepo.configFlow.collectLatest {
+                _config.value = it
             }
         }
     }
 
-    fun showSettingsDialog() { _showSettings.value = true }
-    fun dismissSettingsDialog() { _showSettings.value = false }
-
-    // Update functions
-    fun updateInputType(type: InputType) {
-        _config.update { it.copy(inputType = type) }
-        saveConfig()
-    }
-
-    fun updateInputUri(uri: Uri?, isDirectory: Boolean) {
+    fun updateInputUri(uri: Uri, isDirectory: Boolean) {
         _inputUri.value = uri
-        if (uri != null) {
-            _config.update { it.copy(inputPath = uri.toString()) }
-            // 同步更新输出目录为输入目录
-            val parentUri = if (isDirectory) uri else DocumentFile.fromSingleUri(getApplication(), uri)?.parentFile?.uri
-            if (parentUri != null) {
-                _outputDirUri.value = parentUri
-                _config.update { it.copy(outputDir = parentUri.toString()) }
-            }
-            if (_config.value.autoProcess && _outputDirUri.value != null) {
-                startProcess()
-            }
-        }
+        _config.value = _config.value.copy(
+            inputType = if (isDirectory) InputType.FOLDER else InputType.ZIP,
+            inputPath = uri.toString()
+        )
         saveConfig()
     }
 
-    fun updateOutputDirUri(uri: Uri?) {
+    fun updateOutputDirUri(uri: Uri) {
         _outputDirUri.value = uri
-        if (uri != null) {
-            _config.update { it.copy(outputDir = uri.toString()) }
-        }
+        _config.value = _config.value.copy(outputDir = uri.toString())
         saveConfig()
     }
 
-    fun updateSplitMb(mb: Int) {
-        _config.update { it.copy(splitMb = mb) }
+    fun updateSplitMb(value: Int) {
+        _config.value = _config.value.copy(splitMb = value)
         saveConfig()
     }
 
-    fun updateProcessCode(enabled: Boolean) {
-        _config.update { it.copy(processCode = enabled) }
+    fun updateProcessCode(value: Boolean) {
+        _config.value = _config.value.copy(processCode = value)
         saveConfig()
     }
 
-    fun updateProcessXml(enabled: Boolean) {
-        _config.update { it.copy(processXml = enabled) }
+    fun updateProcessAdvanced(value: Boolean) {
+        _config.value = _config.value.copy(processAdvanced = value)
+        saveConfig()
+    }
+
+    fun updateProcessXml(value: Boolean) {
+        _config.value = _config.value.copy(processXml = value)
         saveConfig()
     }
 
     fun updateXmlMode(mode: XmlMode) {
-        _config.update { it.copy(xmlMode = mode) }
+        _config.value = _config.value.copy(xmlMode = mode)
         saveConfig()
     }
 
-    fun updateProcessPdf(enabled: Boolean) {
-        _config.update { it.copy(processPdf = enabled) }
+    fun updateXmlSubdirs(value: Set<String>) {
+        _config.value = _config.value.copy(xmlSubdirs = value)
         saveConfig()
     }
 
-    fun updateProcessWord(enabled: Boolean) {
-        _config.update { it.copy(processWord = enabled) }
+    fun updateCodeExtras(value: String) {
+        _config.value = _config.value.copy(codeExtras = value)
         saveConfig()
     }
 
-    fun updateUseOcr(enabled: Boolean) {
-        _config.update { it.copy(useOcr = enabled) }
+    fun updateCustomExts(value: String) {
+        _config.value = _config.value.copy(customExts = value)
         saveConfig()
     }
 
-    fun updateCustomExts(exts: String) {
-        _config.update { it.copy(customExts = exts) }
+    fun updateAutoProcess(value: Boolean) {
+        _config.value = _config.value.copy(autoProcess = value)
         saveConfig()
     }
 
-    fun updateAutoProcess(enabled: Boolean) {
-        _config.update { it.copy(autoProcess = enabled) }
+    fun updateAutoOpenOutputDir(value: Boolean) {
+        _config.value = _config.value.copy(autoOpenOutputDir = value)
         saveConfig()
     }
 
-    fun updateAutoOpenOutputDir(enabled: Boolean) {
-        _config.update { it.copy(autoOpenOutputDir = enabled) }
+    fun updateAutoOpenTextFile(value: Boolean) {
+        _config.value = _config.value.copy(autoOpenTextFile = value)
         saveConfig()
     }
 
-    fun updateAutoOpenTextFile(enabled: Boolean) {
-        _config.update { it.copy(autoOpenTextFile = enabled) }
+    fun updateSeparateXmlOutput(value: Boolean) {
+        _config.value = _config.value.copy(separateXmlOutput = value)
         saveConfig()
     }
 
-    // Processing
-    fun startProcess() {
-        if (_processState.value == ProcessState.Processing) return
+    fun resetToDefault() {
+        _config.value = ProcessConfig()
+        saveConfig()
+    }
 
-        val input = _inputUri.value
-        val output = _outputDirUri.value
-
-        if (input == null) {
-            addLog("请先选择输入源", LogType.WARNING)
-            _processState.value = ProcessState.Error("请先选择输入源")
-            return
-        }
-
-        if (output == null) {
-            addLog("请先选择输出目录", LogType.WARNING)
-            _processState.value = ProcessState.Error("请先选择输出目录")
-            return
-        }
-
-        // 重置取消标志
-        isCancelled.set(false)
-        _processState.value = ProcessState.Processing
-        _progress.value = 0 to 0
-        addLog("开始处理...", LogType.INFO)
-
+    private fun saveConfig() {
         viewModelScope.launch {
+            preferencesRepo.saveConfig(_config.value)
+        }
+    }
+
+    fun loadFileTree(uri: Uri, isDirectory: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                val result = fileProcessor.process(
+                val root = if (isDirectory) {
+                    fileTreeManager.buildTreeFromFolder(uri)
+                } else {
+                    fileTreeManager.buildTreeFromZip(uri)
+                }
+                _fileTreeRoot.value = root
+            } catch (e: Exception) {
+                addLog("加载文件树失败: ${e.message}", LogType.ERROR)
+            }
+        }
+    }
+
+    fun selectFile(file: FileItem) {
+        _selectedFile.value = file
+        loadPreviewContent(file)
+    }
+
+    fun toggleFolder(folder: FileFolder) {
+        folder.isExpanded = !folder.isExpanded
+        _fileTreeRoot.value = _fileTreeRoot.value // 触发重组
+    }
+
+    private fun loadPreviewContent(file: FileItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingPreview.value = true
+            try {
+                val content = when (_config.value.inputType) {
+                    InputType.ZIP -> {
+                        _inputUri.value?.let { uri ->
+                            file.zipEntryName?.let { entryName ->
+                                fileTreeManager.loadContentFromZip(uri, entryName)
+                            }
+                        }
+                    }
+                    InputType.FOLDER -> {
+                        _inputUri.value?.let { uri ->
+                            fileTreeManager.loadContentFromFolder(uri, file)
+                        }
+                    }
+                }
+                _previewContent.value = content ?: "[无法读取文件]"
+            } catch (e: Exception) {
+                _previewContent.value = "[读取错误: ${e.message}]"
+            } finally {
+                _isLoadingPreview.value = false
+            }
+        }
+    }
+
+    fun startProcess() {
+        val input = _inputUri.value ?: return
+        val output = _outputDirUri.value ?: return
+
+        isCancelled = false
+        _processState.value = ProcessState.Processing
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val processor = FileProcessor(context)
+                val result = processor.process(
                     config = _config.value,
                     inputUri = input,
                     outputDirUri = output,
@@ -179,114 +232,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
 
                         override fun onProgress(current: Int, total: Int) {
-                            _progress.value = current to total
+                            // 可以在这里添加进度更新
                         }
 
-                        override fun isCancelled(): Boolean = isCancelled.get()
+                        override fun isCancelled(): Boolean = isCancelled
+
+                        override fun onFileProcessed(path: String) {
+                            markFileProcessed(path)
+                        }
                     }
                 )
 
-                if (isCancelled.get()) {
-                    addLog("处理已取消", LogType.WARNING)
-                    _processState.value = ProcessState.Idle
-                } else {
-                    result.fold(
-                        onSuccess = { outputPath ->
-                            _processState.value = ProcessState.Success(
-                                outputPath = outputPath,
-                                stats = ProcessStats()
-                            )
-                            addLog("处理成功完成！", LogType.SUCCESS)
-                            
-                            // 自动打开输出目录
-                            if (_config.value.autoOpenOutputDir && output != null) {
-                                try {
-                                    val intent = Intent(Intent.ACTION_VIEW)
-                                    intent.setDataAndType(output, "resource/folder")
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    getApplication<Application>().startActivity(intent)
-                                    addLog("已打开输出目录", LogType.INFO)
-                                } catch (e: Exception) {
-                                    addLog("无法打开输出目录: ${e.message}", LogType.WARNING)
-                                }
-                            }
-                            
-                            // 自动打开文本文件
-                            if (_config.value.autoOpenTextFile) {
-                                try {
-                                    val outputFile = DocumentFile.fromTreeUri(getApplication(), output)?.findFile(outputPath.substringAfterLast('/'))
-                                    if (outputFile != null) {
-                                        val intent = Intent(Intent.ACTION_VIEW)
-                                        intent.setDataAndType(outputFile.uri, "text/plain")
-                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        getApplication<Application>().startActivity(intent)
-                                        addLog("已打开文本文件", LogType.INFO)
-                                    }
-                                } catch (e: Exception) {
-                                    addLog("无法打开文本文件: ${e.message}", LogType.WARNING)
-                                }
-                            }
-                        },
-                        onFailure = { error ->
-                            _processState.value = ProcessState.Error(error.message ?: "未知错误")
-                            addLog("处理失败: ${error.message}", LogType.ERROR)
-                        }
+                result.onSuccess { outputPath ->
+                    _processState.value = ProcessState.Success(
+                        outputPath = outputPath,
+                        stats = ProcessStats() // 实际应该从处理器获取
                     )
+
+                    // 自动打开输出目录
+                    if (_config.value.autoOpenOutputDir) {
+                        openOutputFolder()
+                    }
+
+                    // 自动打开文本文件
+                    if (_config.value.autoOpenTextFile) {
+                        openTextFile(outputPath)
+                    }
+                }.onFailure { e ->
+                    _processState.value = ProcessState.Error(e.message ?: "处理失败")
+                    addLog("处理失败: ${e.message}", LogType.ERROR)
                 }
             } catch (e: Exception) {
-                _processState.value = ProcessState.Error(e.message ?: "未知错误")
+                _processState.value = ProcessState.Error(e.message ?: "处理失败")
                 addLog("处理异常: ${e.message}", LogType.ERROR)
             }
         }
     }
 
     fun stopProcess() {
-        isCancelled.set(true)
-        addLog("正在停止...", LogType.WARNING)
-    }
-
-    fun clearLogs() {
-        _logs.value = emptyList()
-    }
-
-    fun resetState() {
+        isCancelled = true
         _processState.value = ProcessState.Idle
-        _progress.value = 0 to 0
     }
 
-    /**
-     * 打开输出文件夹
-     */
-    fun openOutputFolder() {
-        val outputUri = _outputDirUri.value ?: return
-        try {
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(outputUri, "resource/folder")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun markFileProcessed(path: String) {
+        viewModelScope.launch(Dispatchers.Main) {
+            fun markRecursive(node: FileTreeNode) {
+                when (node) {
+                    is FileFolder -> node.children.forEach { markRecursive(it) }
+                    is FileItem -> if (node.path == path) node.isProcessed = true
+                }
             }
-            getApplication<Application>().startActivity(intent)
-        } catch (e: Exception) {
-            addLog("无法打开文件夹: ${e.message}", LogType.WARNING)
+            _fileTreeRoot.value?.let { markRecursive(it) }
+            _fileTreeRoot.value = _fileTreeRoot.value // 触发重组
         }
     }
 
-    private fun addLog(message: String, type: LogType) {
-        val timestamp = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
-        val entry = LogEntry(
-            timestamp = System.currentTimeMillis(),
-            message = "[$timestamp] $message",
-            type = type
-        )
-        _logs.update { it + entry }
+    fun openOutputFolder() {
+        _outputDirUri.value?.let { uri ->
+            val intent = Intent(Intent.ACTION_VIEW)
+            intent.setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(intent, "打开输出目录"))
+        }
     }
 
-    private fun saveConfig() {
-        viewModelScope.launch {
-            try {
-                preferencesRepository.saveConfig(_config.value)
-            } catch (e: Exception) {
-                // 配置保存失败不影响主流程
-            }
+    private fun openTextFile(filePath: String) {
+        val uri = Uri.parse(filePath)
+        val intent = Intent(Intent.ACTION_VIEW)
+        intent.setDataAndType(uri, "text/plain")
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(intent, "打开文本文件"))
+    }
+
+    private fun addLog(message: String, type: LogType = LogType.INFO) {
+        viewModelScope.launch(Dispatchers.Main) {
+            val entry = LogEntry(
+                timestamp = System.currentTimeMillis(),
+                message = message,
+                type = type
+            )
+            _logs.value = _logs.value + entry
         }
     }
 }
