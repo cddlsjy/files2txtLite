@@ -31,33 +31,23 @@ jobs:
           echo "JAVA_HOME: $JAVA_HOME"
           java -version
 
-      - name: Make Gradlew Executable
-        run: chmod +x ./gradlew
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.5'
 
-      - name: Check Project Structure
+      # ✅ 新增步骤：移除 gradle.properties 中硬编码的 Java Home 配置
+      - name: Remove hardcoded Java home in gradle.properties
         run: |
-          pwd
-          ls -la
-          if [ -f "settings.gradle" ] || [ -f "settings.gradle.kts" ]; then
-            echo "✅ Gradle settings file found in root"
+          if [ -f gradle.properties ]; then
+            sed -i '/org.gradle.java.home/d' gradle.properties
+            echo "✅ Removed org.gradle.java.home from gradle.properties"
           else
-            echo "❌ No settings.gradle file in root directory"
-            echo "Looking for Android project structure..."
-            find . -name "settings.gradle" -o -name "settings.gradle.kts" -type f
+            echo "ℹ️ No gradle.properties file found, skipping."
           fi
 
       - name: Build APK
-        run: |
-          if [ -f "./gradlew" ]; then
-            ./gradlew assembleDebug --stacktrace --no-daemon
-          else
-            gradle assembleDebug --stacktrace --no-daemon
-          fi
+        run: gradle assembleDebug --stacktrace --no-daemon
 
       - name: Find and upload APK
         id: find_apk
